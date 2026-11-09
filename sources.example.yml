@@ -23,8 +23,9 @@
 #   headers    extra HTTP headers, e.g. a cookie or API key
 #   language   en (default) | sl | ...; non-English daily digest picks get an
 #              English article on the same story linked next to them
-#   post       true (default) posts every new item to the channel as it
-#              appears; false only feeds the daily digest (digest.yml)
+#   post       false (default here) only feeds the daily digest (digest.yml);
+#              true also posts every new item to the channel the moment it
+#              appears, which is a lot of messages for a busy feed
 #
 # Sites without a feed of their own can be read through a Google News search
 # feed, for example:
@@ -40,7 +41,7 @@ channels: {}
 defaults:
   interval: 600
   max_items: 5
-  post: true
+  post: false
 
 sources:
   # --- Slovenija -----------------------------------------------------------
@@ -48,14 +49,6 @@ sources:
     url: https://slo-tech.com/rss
     language: sl
     color: "#c0392b"
-
-  - name: RTV SLO
-    url: https://img.rtvslo.si/feeds/00.xml
-    language: sl
-
-  - name: RTV SLO Znanost in tehnologija
-    url: https://img.rtvslo.si/feeds/16.xml
-    language: sl
 
   - name: 24ur
     url: https://www.24ur.com/rss
@@ -99,13 +92,11 @@ sources:
   - name: Forbes Slovenija
     url: https://forbes.n1info.si/feed/
     language: sl
-    post: false
 
   # GZS publishes no feed, so it is read through a Google News site search.
   - name: GZS
     url: https://news.google.com/rss/search?q=site:gzs.si&hl=sl&gl=SI&ceid=SI:sl
     language: sl
-    post: false
     interval: 3600
 
   # Anything mentioning Dewesoft, in either language. digest.yml gives these
@@ -113,61 +104,68 @@ sources:
   - name: Dewesoft news (sl)
     url: https://news.google.com/rss/search?q=Dewesoft&hl=sl&gl=SI&ceid=SI:sl
     language: sl
-    post: false
     interval: 3600
 
   - name: Dewesoft news (en)
     url: https://news.google.com/rss/search?q=Dewesoft&hl=en-US&gl=US&ceid=US:en
-    post: false
+    interval: 3600
+
+  # --- China tech, digest only ---------------------------------------------
+  - name: TechNode
+    url: https://technode.com/feed/
+
+  - name: CnEVPost
+    url: https://cnevpost.com/feed/
+
+  - name: Rest of World
+    url: https://restofworld.org/feed/latest
+
+  - name: China AI and tech (Google News)
+    url: https://news.google.com/rss/search?q=China+AI+OR+robotics+OR+chips&hl=en-US&gl=US&ceid=US:en
+    interval: 3600
+
+  # --- Food and everyday joys, digest only -----------------------------------
+  - name: Bon Appetit
+    url: https://www.bonappetit.com/feed/rss
     interval: 3600
 
   # --- Finance, digest only ------------------------------------------------
   - name: Yahoo Finance
     url: https://finance.yahoo.com/news/rssindex
-    post: false
 
   # --- Research and EU policy, digest only ----------------------------------
   - name: MIT Technology Review
     url: https://www.technologyreview.com/feed/
-    post: false
 
   - name: ScienceDaily Technology
     url: https://www.sciencedaily.com/rss/top/technology.xml
-    post: false
 
   - name: Euractiv
     url: https://www.euractiv.com/feed/
-    post: false
 
   - name: European Parliament press
     url: https://www.europarl.europa.eu/rss/doc/press-releases/en.xml
-    post: false
     interval: 3600
 
   # --- Good news and climate, digest only -----------------------------------
   - name: Positive News
     url: https://www.positive.news/feed/
-    post: false
     interval: 3600
 
   - name: Good News Network
     url: https://www.goodnewsnetwork.org/feed/
-    post: false
     interval: 3600
 
   - name: Reasons to be Cheerful
     url: https://reasonstobecheerful.world/feed/
-    post: false
     interval: 3600
 
   - name: Carbon Brief
     url: https://www.carbonbrief.org/feed/
-    post: false
     interval: 3600
 
   - name: Mongabay
     url: https://news.mongabay.com/feed/
-    post: false
     interval: 3600
 
   # --- Filtering example ---------------------------------------------------
