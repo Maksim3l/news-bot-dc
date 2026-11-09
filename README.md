@@ -2,8 +2,8 @@
 
 A Discord bot that watches websites and posts to your channels in two ways:
 
-- **Live**: anything new from a source is posted as it appears.
-- **Daily digest**: once a day a local model (Ollama) reads everything collected in the last 24 hours and picks at most one article per category (by default "tech and research" and "good news"), or none when nothing is good enough. Slovenian picks get an English article on the same story linked under them, and the digest ends with a line from The Office that fits the day's picks.
+- **Daily digest** (the default): once a day a local model (Ollama) reads everything collected in the last 24 hours and picks at most one article per category, or none when nothing is good enough. By default that is a happy-news pick at 08:00 and a tech/AI/China pick at 12:00, the second one with a line from The Office that fits the day's picks. Slovenian picks get an English article on the same story linked under them.
+- **Live**: a source with `post: true` also posts every new item the moment it appears.
 
 Feeds, plain HTML pages and JSON endpoints all work. Every setting lives in three local files made from templates: `.env`, `sources.yml` and `digest.yml`.
 
@@ -100,7 +100,7 @@ Then run `/reload` in Discord, or restart. Two lines is a complete entry, everyt
 | `selectors` | none | Required for `html` and `json` |
 | `headers` | none | Extra HTTP headers, for example an API key |
 | `language` | `en` | `sl` for Slovenian sources; non-English digest picks get an English link |
-| `post` | `true` | `false` stops live posting; the source then only feeds the digest |
+| `post` | `false` | `true` also posts every new item live, as it appears |
 
 Name your channels once and every source reads cleanly:
 
@@ -184,11 +184,14 @@ Collecting uses no model: every fetched item goes into a pool, whether or not it
 
 | Time (default) | What happens |
 | --- | --- |
-| `build_at` 05:00 | Model loads, reads the pool, picks, finds English links and the quote |
+| `build_at` 05:00 | Model loads, reads the pool, picks every category, finds English links and the quote |
 | `build_deadline` 06:30 | Anything still running is stopped; the model is unloaded either way |
-| `post_at` 08:00 | The stored digest is posted. No model involved |
+| 08:00 | "Good morning" pick is posted. No model involved |
+| 12:00 | "Tech after lunch" pick and the quote are posted. No model involved |
 
-The built digest is stored in `data/`, so a restart between build and post time still posts it. If the bot was off for the whole build window, that day is skipped rather than built during working hours.
+Each category has its own `post_at`; categories sharing a time go out as one message, and `quote.post_at` says which message carries the quote. Every post time must be at or after `build_deadline`, so the model never runs during the day.
+
+The built digest is stored in `data/`, so a restart between build and post times still posts it, and each post time goes out once. If the bot was off for the whole build window, that day is skipped rather than built during working hours.
 
 The build sends the last `window_hours` of the pool to the model in one request and asks for at most one article per category. Then:
 

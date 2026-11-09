@@ -6,7 +6,7 @@
 # At build_at the model reads the pool and picks at most one article per
 # category, or none if nothing is good enough. Non-English picks get an English
 # article on the same story linked under them, then a line from The Office.
-# The finished digest is stored and posted at post_at.
+# The finished digest is stored and each category is posted at its own time.
 # Apply edits with /reload in Discord, or restart.
 # ---------------------------------------------------------------------------
 
@@ -19,8 +19,10 @@ channel:
 # The model only runs between build_at and build_deadline. A build still
 # running at the deadline is stopped and that day has no digest, so the machine
 # is never busy during working hours. Missed windows are skipped, not caught up.
+# Every post time below must be at or after build_deadline.
 build_at: "05:00"
 build_deadline: "06:30"
+# Post time for categories that do not set their own.
 post_at: "08:00"
 timezone: Europe/Ljubljana
 
@@ -65,35 +67,45 @@ keep_days: 14
 post_when_empty: false
 
 quality_bar: >
-  Would a curious engineer in Slovenia be glad they read it? Real news with
-  something concrete in it. A slow day with no pick is better than a weak pick.
+  Would a curious engineer be glad they read it? Real news with something
+  concrete in it. A slow day with no pick is better than a weak pick.
+  Prefer English articles. Pick a Slovenian article only when the story is
+  about Slovenia or no English source in the list covers it.
 
-# One slot per category, posted in this order.
+# One pick (or none) per category.
 #   key          short id, lowercase
 #   title        heading shown in Discord
+#   post_at      when this category is posted; categories sharing a time go out together
 #   brief        what belongs here, written for the model
 #   prefer       regexes; a matching article always wins this slot
 #   prefer_note  told to the model next to the brief
 categories:
-  - key: tech
-    title: Tech and research
+  - key: good_news
+    title: Good morning
+    post_at: "08:00"
     brief: >
-      A notable technology improvement, an interesting piece of tech, a
-      research result, or a new EU rule or regulation affecting technology
-      or business. Slovenian industry news counts.
+      Something that makes the morning better. Happy, light or hopeful:
+      green energy and climate wins, conservation, a hopeful statistic,
+      a delightful food or everyday-life find (the pancakes so good they need
+      no spread kind), a kind or funny human story. Must be positive on its
+      own terms, not a bad story with a silver lining, and not politics.
+
+  - key: tech
+    title: Tech after lunch
+    post_at: "12:00"
+    brief: >
+      A concrete way AI is being used (a real deployment or result, not
+      funding rounds or opinion), a notable piece of tech or research, Chinese
+      tech and industry news (AI, EVs, chips, robotics), or a new EU rule
+      affecting technology. Slovenian industry news counts.
     prefer:
       - "dewe ?soft"
     prefer_note: Anything new about Dewesoft (Slovenian test and measurement company) takes this slot.
 
-  - key: good_news
-    title: Good news
-    brief: >
-      Good news: climate, green tech, conservation and nature preservation,
-      or a hopeful statistic showing something measurably getting better.
-      Must be positive on its own terms, not a bad story with a silver lining.
-
 quote:
   enabled: true
+  # Posted with this time's message; chosen to fit all of the day's picks.
+  post_at: "12:00"
   # Lines from the full US transcript, 6 to 45 words each.
   dataset: assets/office_quotes.csv
   # Lines shown to the model to choose from.

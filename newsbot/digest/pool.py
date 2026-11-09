@@ -28,6 +28,12 @@ CREATE TABLE IF NOT EXISTS digest_days (
     posted_at TEXT,
     payload   TEXT
 );
+CREATE TABLE IF NOT EXISTS digest_posts (
+    run_date  TEXT NOT NULL,
+    slot      TEXT NOT NULL,
+    posted_at TEXT NOT NULL,
+    PRIMARY KEY (run_date, slot)
+);
 """
 
 
@@ -128,19 +134,16 @@ class CandidatePool:
         ).fetchone()
         return row[0] if row else None
 
-    def mark_day_posted(self, run_date: str) -> None:
+    def mark_slot_posted(self, run_date: str, slot: str) -> None:
         self._connection.execute(
-            "INSERT INTO digest_days (run_date, posted_at) VALUES (?, ?) "
-            "ON CONFLICT(run_date) DO UPDATE SET posted_at = excluded.posted_at",
-            (run_date, datetime.now(timezone.utc).isoformat()),
+            "INSERT OR IGNORE INTO digest_posts (run_date, slot, posted_at) VALUES (?, ?, ?)",
+            (run_date, slot, datetime.now(timezone.utc).isoformat()),
         )
         self._connection.commit()
 
-    def is_posted(self, run_date: str) -> bool:
-        row = self._connection.execute(
-            "SELECT 1 FROM digest_days WHERE run_date = ? AND posted_at IS NOT NULL", (run_date,)
-        ).fetchone()
-        return row is not None
+    def posted_slots(self, run_date: str) -> set[str]:
+        rows = self._connection.execute("SELECT slot FROM digest_posts WHERE run_date = ?", (run_date,)).fetchall()
+        return {row[0] for row in rows}
 
     def count(self) -> int:
         return self._connection.execute("SELECT COUNT(*) FROM candidates").fetchone()[0]

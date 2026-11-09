@@ -53,7 +53,8 @@ def describe_digest(settings: Settings) -> str:
         return "digest off (enabled: false)"
     keys = ", ".join(category.key for category in config.categories)
     return (
-        f"digest built {config.build_at:%H:%M}-{config.build_deadline:%H:%M}, posted {config.post_at:%H:%M} "
+        f"digest built {config.build_at:%H:%M}-{config.build_deadline:%H:%M}, "
+        f"posted at {', '.join(f'{slot:%H:%M}' for slot in config.post_times)} "
         f"{config.timezone.key}, {config.provider} model {config.model}, categories: {keys}"
     )
 

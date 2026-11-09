@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Any
 
 from newsbot.digest.builder import Digest, DigestEntry
@@ -45,10 +45,15 @@ def dump(digest: Digest) -> str:
     return json.dumps({"day": digest.day.isoformat(), "considered": digest.considered, "entries": entries, "quote": quote})
 
 
+def slot_key(slot: time) -> str:
+    return slot.strftime("%H:%M")
+
+
 def load(payload: str, config: DigestConfig) -> Digest:
     """Entries whose category was removed from digest.yml since the build are dropped."""
     raw: dict[str, Any] = json.loads(payload)
-    digest = Digest(day=date.fromisoformat(raw["day"]), considered=int(raw["considered"]))
+    # The quote follows the current config, so moving its time in digest.yml applies to a stored digest too.
+    digest = Digest(day=date.fromisoformat(raw["day"]), considered=int(raw["considered"]), quote_at=config.quote.post_at)
     for entry in raw["entries"]:
         category = config.category(entry["category"])
         if category is None:

@@ -1,4 +1,4 @@
-"""Daily timing: build between build_at and build_deadline, post the stored digest at post_at.
+"""Daily timing: build between build_at and build_deadline, then post each part at its own time.
 
 Building is the only step that uses the model, so the machine is busy only inside the build window.
 """
@@ -8,7 +8,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
 
 from newsbot.digest.config import DigestConfig
@@ -21,13 +21,14 @@ RETRY_SECONDS = 600
 @dataclass(slots=True)
 class DayState:
     built: bool
-    posted: bool
+    posted: set[time] = field(default_factory=set)
 
 
 @dataclass(slots=True)
 class Step:
     action: str  # "wait", "build" or "post"
     seconds: float = 0.0
+    slot: time | None = None
 
 
 def at(config: DigestConfig, day: date, clock: time) -> datetime:
@@ -43,10 +44,10 @@ def next_step(config: DigestConfig, now: datetime, state: DayState) -> Step:
     today = now.date()
     build_at = at(config, today, config.build_at)
     deadline = at(config, today, config.build_deadline)
-    post_at = at(config, today, config.post_at)
     tomorrow_build = at(config, today + timedelta(days=1), config.build_at)
+    pending = [slot for slot in config.post_times if slot not in state.posted]
 
-    if state.posted:
+    if not pending:
         return Step("wait", between(now, tomorrow_build))
     if not state.built:
         if now < build_at:
@@ -56,9 +57,12 @@ def next_step(config: DigestConfig, now: datetime, state: DayState) -> Step:
         # Missed the window (bot was off, or the build failed every time): skip the day rather than
         # loading the model during working hours.
         return Step("wait", between(now, tomorrow_build))
+    slot = pending[0]
+    post_at = at(config, today, slot)
     if now < post_at:
         return Step("wait", between(now, post_at))
-    return Step("post")
+    # Also reached when the bot was off at post time: a late post the same day beats none.
+    return Step("post", slot=slot)
 
 
 class DailyScheduler:
@@ -67,7 +71,7 @@ class DailyScheduler:
         config: DigestConfig,
         state: Callable[[date], Awaitable[DayState]],
         build: Callable[[], Awaitable[None]],
-        post: Callable[[], Awaitable[None]],
+        post: Callable[[time], Awaitable[None]],
     ) -> None:
         self._config = config
         self._state = state
@@ -79,8 +83,9 @@ class DailyScheduler:
         self._task = asyncio.create_task(self._loop(), name="digest")
         c = self._config
         log.info(
-            "digest: build %s-%s, post %s (%s)",
-            f"{c.build_at:%H:%M}", f"{c.build_deadline:%H:%M}", f"{c.post_at:%H:%M}", c.timezone.key,
+            "digest: build %s-%s, post at %s (%s)",
+            f"{c.build_at:%H:%M}", f"{c.build_deadline:%H:%M}",
+            ", ".join(f"{slot:%H:%M}" for slot in c.post_times), c.timezone.key,
         )
 
     async def stop(self) -> None:
@@ -98,7 +103,7 @@ class DailyScheduler:
             elif step.action == "build":
                 await self._run_build(now)
             else:
-                await self._run_post()
+                await self._run_post(step.slot)
 
     async def _run_build(self, now: datetime) -> None:
         budget = between(now, at(self._config, now.date(), self._config.build_deadline))
@@ -113,9 +118,9 @@ class DailyScheduler:
             log.exception("digest build failed")
             await asyncio.sleep(min(RETRY_SECONDS, max(budget, 1)))
 
-    async def _run_post(self) -> None:
+    async def _run_post(self, slot: time) -> None:
         try:
-            await self._post()
+            await self._post(slot)
         except asyncio.CancelledError:
             raise
         except Exception:

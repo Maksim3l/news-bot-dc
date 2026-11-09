@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, time
 
 import aiohttp
 
@@ -31,10 +31,19 @@ class Digest:
     considered: int
     entries: list[DigestEntry] = field(default_factory=list)
     quote: Quote | None = None
+    quote_at: time | None = None
 
     @property
     def empty(self) -> bool:
         return not self.entries
+
+    def edition(self, slot: time) -> "Digest":
+        """The part of the digest posted at one time: its categories, plus the quote if it goes then."""
+        part = Digest(day=self.day, considered=self.considered)
+        part.entries = [entry for entry in self.entries if entry.pick.category.post_at == slot]
+        part.quote = self.quote if self.quote and self.quote_at == slot else None
+        part.quote_at = self.quote_at
+        return part
 
 
 class DigestBuilder:
@@ -65,7 +74,7 @@ class DigestBuilder:
     async def _build(self) -> Digest:
         candidates = await asyncio.to_thread(self._pool.recent, self.config.window_hours)
         selection, listed = await select(self._model, candidates, self.config)
-        digest = Digest(day=self.today(), considered=len(listed))
+        digest = Digest(day=self.today(), considered=len(listed), quote_at=self.config.quote.post_at)
 
         for pick in selection.picks:
             english = None
@@ -90,10 +99,11 @@ class DigestBuilder:
                 log.warning("digest: quote step failed (%s)", exc)
         return digest
 
-    def mark_posted(self, digest: Digest) -> None:
+    def mark_posted(self, digest: Digest, slots: list[str]) -> None:
         day = digest.day.isoformat()
         self._pool.mark_picked([entry.pick.candidate.fingerprint for entry in digest.entries], day)
-        self._pool.mark_day_posted(day)
+        for slot in slots:
+            self._pool.mark_slot_posted(day, slot)
 
     async def _quote_book(self) -> QuoteBook:
         if self._book is None:

@@ -26,6 +26,7 @@ class Category:
     key: str
     title: str
     brief: str
+    post_at: time = time(8, 0)
     prefer: tuple[re.Pattern[str], ...] = ()
     prefer_note: str = ""
 
@@ -35,6 +36,8 @@ class QuoteSettings:
     enabled: bool = True
     dataset: Path = Path("assets/office_quotes.csv")
     shortlist: int = 40
+    # The quote goes out with the post at this time. It is picked from all of the day's articles.
+    post_at: time = time(8, 0)
 
 
 @dataclass(slots=True)
@@ -62,7 +65,6 @@ class DigestConfig:
     channel_id: int
     build_at: time
     build_deadline: time
-    post_at: time
     timezone: ZoneInfo
     provider: str
     model: str
@@ -82,6 +84,14 @@ class DigestConfig:
 
     def category(self, key: str) -> Category | None:
         return next((category for category in self.categories if category.key == key), None)
+
+    @property
+    def post_times(self) -> list[time]:
+        """Every time something is posted, earliest first. One Discord message per time."""
+        times = {category.post_at for category in self.categories}
+        if self.quote.enabled:
+            times.add(self.quote.post_at)
+        return sorted(times)
 
 
 def _parse_time(value: Any, key: str, default: str) -> time:
@@ -112,7 +122,7 @@ def _patterns(values: Any, key: str) -> tuple[re.Pattern[str], ...]:
         raise ConfigError(f"digest category {key!r}: prefer pattern is invalid regex ({exc})") from exc
 
 
-def _build_category(raw: dict[str, Any]) -> Category:
+def _build_category(raw: dict[str, Any], default_post_at: time) -> Category:
     key = str(raw.get("key") or "").strip()
     if not re.fullmatch(r"[a-z0-9_]+", key):
         raise ConfigError(f"digest category key {key!r} must be lowercase letters, digits or _")
@@ -123,6 +133,7 @@ def _build_category(raw: dict[str, Any]) -> Category:
         key=key,
         title=str(raw.get("title") or key.replace("_", " ").title()),
         brief=brief,
+        post_at=_parse_time(raw.get("post_at"), f"category {key} post_at", default_post_at.strftime("%H:%M")),
         prefer=_patterns(raw.get("prefer"), key),
         prefer_note=" ".join(str(raw.get("prefer_note") or "").split()),
     )
@@ -132,7 +143,8 @@ def load_digest(settings: Settings) -> DigestConfig:
     document = read_yaml(settings.digest_file, "digest.example.yml")
     aliases = load_channel_aliases(settings)
 
-    categories = [_build_category(dict(entry)) for entry in document.get("categories") or []]
+    default_post_at = _parse_time(document.get("post_at"), "post_at", "08:00")
+    categories = [_build_category(dict(entry), default_post_at) for entry in document.get("categories") or []]
     keys = [category.key for category in categories]
     if len(keys) != len(set(keys)):
         raise ConfigError(f"duplicate digest category keys in {settings.digest_file}")
@@ -154,9 +166,13 @@ def load_digest(settings: Settings) -> DigestConfig:
 
     build_at = _parse_time(document.get("build_at"), "build_at", "05:00")
     build_deadline = _parse_time(document.get("build_deadline"), "build_deadline", "06:30")
-    post_at = _parse_time(document.get("post_at"), "post_at", "08:00")
-    if not build_at < build_deadline <= post_at:
-        raise ConfigError("digest times must be in order within one day: build_at < build_deadline <= post_at")
+    latest_category = max((c.post_at for c in categories), default=default_post_at)
+    quote_post_at = _parse_time(quote_raw.get("post_at"), "quote post_at", latest_category.strftime("%H:%M"))
+    first_post = min([c.post_at for c in categories] + [quote_post_at], default=default_post_at)
+    if not build_at < build_deadline <= first_post:
+        raise ConfigError(
+            "digest times must be in order within one day: build_at < build_deadline <= the earliest post_at"
+        )
 
     ollama_raw = dict(document.get("ollama") or {})
     num_thread = ollama_raw.get("num_thread")
@@ -167,7 +183,6 @@ def load_digest(settings: Settings) -> DigestConfig:
         channel_id=resolve_channel(document.get("channel"), aliases, settings.default_channel_id, "digest"),
         build_at=build_at,
         build_deadline=build_deadline,
-        post_at=post_at,
         timezone=_parse_zone(document.get("timezone")),
         provider=provider,
         model=model,
@@ -185,6 +200,7 @@ def load_digest(settings: Settings) -> DigestConfig:
             enabled=bool(quote_raw.get("enabled", True)),
             dataset=Path(str(quote_raw.get("dataset") or "assets/office_quotes.csv")),
             shortlist=int(quote_raw.get("shortlist") or 40),
+            post_at=quote_post_at,
         ),
         english=EnglishSettings(
             enabled=bool(english_raw.get("enabled", True)),

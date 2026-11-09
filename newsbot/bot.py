@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import time
 
 import aiohttp
 import discord
@@ -165,17 +166,22 @@ class NewsBot(commands.Bot):
     async def digest_state(self, day) -> DayState:
         iso = day.isoformat()
         built = await asyncio.to_thread(self.pool.built_payload, iso)
-        posted = await asyncio.to_thread(self.pool.is_posted, iso)
-        return DayState(built=built is not None, posted=posted)
+        posted = await asyncio.to_thread(self.pool.posted_slots, iso)
+        slots = {slot for slot in self.digest_config.post_times if codec.slot_key(slot) in posted}
+        return DayState(built=built is not None, posted=slots)
 
-    async def post_digest(self, digest: Digest) -> bool:
-        """Sends the digest and remembers its picks. False when nothing was sent."""
+    async def post_digest(self, digest: Digest, slots: list[time] | None = None) -> bool:
+        """Sends a digest (or one timed part of it) and remembers its picks. False when nothing was sent.
+
+        slots: the post times this covers; None means all of them (a manual /digest post).
+        """
         builder, config = self.digest_builder, self.digest_config
         if builder is None or config is None:
             return False
-        if digest.empty and not config.post_when_empty:
-            log.info("digest %s: nothing cleared the bar, not posting", digest.day)
-            await asyncio.to_thread(builder.mark_posted, digest)
+        keys = [codec.slot_key(slot) for slot in (slots if slots is not None else config.post_times)]
+        if not digest.entries and not digest.quote and not config.post_when_empty:
+            log.info("digest %s %s: nothing cleared the bar, not posting", digest.day, ", ".join(keys))
+            await asyncio.to_thread(builder.mark_posted, digest, keys)
             return False
         channel = await self._channel(config.channel_id, "digest")
         if channel is None:
@@ -184,17 +190,17 @@ class NewsBot(commands.Bot):
         content = digest_heading(digest) if embeds else f"{digest_heading(digest)}\nNothing cleared the bar today."
         for start in range(0, max(len(embeds), 1), EMBEDS_PER_MESSAGE):
             await channel.send(content=content if start == 0 else None, embeds=embeds[start : start + EMBEDS_PER_MESSAGE])
-        await asyncio.to_thread(builder.mark_posted, digest)
+        await asyncio.to_thread(builder.mark_posted, digest, keys)
         return True
 
     async def scheduled_build(self) -> None:
         await self.build_digest()
 
-    async def scheduled_post(self) -> None:
+    async def scheduled_post(self, slot: time) -> None:
         digest = await self.stored_digest()
         if digest is None:
             return
-        await self.post_digest(digest)
+        await self.post_digest(digest.edition(slot), [slot])
         await asyncio.to_thread(self.pool.prune, self.digest_config.keep_days)
 
     def _load_digest(self) -> None:

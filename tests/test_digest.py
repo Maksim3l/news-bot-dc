@@ -12,7 +12,7 @@ from newsbot.config import ConfigError, Settings
 from newsbot.digest import english as english_module
 from newsbot.digest import codec
 from newsbot.digest.builder import DigestBuilder
-from newsbot.digest.config import Category, DigestConfig, OllamaSettings, load_digest
+from newsbot.digest.config import Category, DigestConfig, OllamaSettings, QuoteSettings, load_digest
 from newsbot.digest.pool import CandidatePool
 from newsbot.digest.quotes import Line, QuoteBook
 from newsbot.digest.render import build_digest_embeds, digest_text
@@ -42,7 +42,6 @@ def make_config(**overrides: Any) -> DigestConfig:
         channel_id=1,
         build_at=time(5, 0),
         build_deadline=time(6, 30),
-        post_at=time(8, 0),
         timezone=ZoneInfo("Europe/Ljubljana"),
         provider="ollama",
         model="qwen3.6:35b",
@@ -56,9 +55,13 @@ def make_config(**overrides: Any) -> DigestConfig:
         post_when_empty=False,
         quality_bar="",
         categories=[
-            Category("tech", "Tech", "tech news", prefer=(re.compile("dewe ?soft", re.I),), prefer_note="Dewesoft wins"),
-            Category("good_news", "Good news", "climate and good news"),
+            Category(
+                "tech", "Tech", "tech news", post_at=time(12, 0),
+                prefer=(re.compile("dewe ?soft", re.I),), prefer_note="Dewesoft wins",
+            ),
+            Category("good_news", "Good news", "climate and good news", post_at=time(8, 0)),
         ],
+        quote=QuoteSettings(post_at=time(12, 0)),
     )
     values.update(overrides)
     return DigestConfig(**values)
@@ -146,12 +149,13 @@ def test_picked_items_never_come_back(pool: CandidatePool) -> None:
     assert all("Wolves" not in c.title for c in pool.recent(24))
 
 
-def test_built_and_posted_are_tracked_per_day(pool: CandidatePool) -> None:
-    assert pool.built_payload("2026-11-05") is None and not pool.is_posted("2026-11-05")
+def test_built_and_posted_are_tracked_per_day_and_slot(pool: CandidatePool) -> None:
+    assert pool.built_payload("2026-11-05") is None and pool.posted_slots("2026-11-05") == set()
     pool.save_built("2026-11-05", "{}")
-    assert pool.built_payload("2026-11-05") == "{}" and not pool.is_posted("2026-11-05")
-    pool.mark_day_posted("2026-11-05")
-    assert pool.is_posted("2026-11-05") and pool.built_payload("2026-11-05") == "{}"
+    pool.mark_slot_posted("2026-11-05", "08:00")
+    pool.mark_slot_posted("2026-11-05", "08:00")
+    assert pool.posted_slots("2026-11-05") == {"08:00"}
+    assert pool.built_payload("2026-11-05") == "{}"
 
 
 # --- selection ----------------------------------------------------------------
@@ -305,9 +309,13 @@ async def test_build_runs_selection_english_search_and_quote(
     assert len(build_digest_embeds(digest)) == 3
     assert "Wolves return to the Alps" in digest_text(digest)
 
-    builder.mark_posted(digest)
+    morning, noon = digest.edition(time(8, 0)), digest.edition(time(12, 0))
+    assert [e.pick.category.key for e in morning.entries] == ["good_news"] and morning.quote is None
+    assert [e.pick.category.key for e in noon.entries] == ["tech"] and noon.quote is not None
+
+    builder.mark_posted(digest, ["08:00", "12:00"])
     assert pool.recent(24) == []
-    assert pool.is_posted(digest.day.isoformat())
+    assert pool.posted_slots(digest.day.isoformat()) == {"08:00", "12:00"}
 
     restored = codec.load(codec.dump(digest), make_config())
     assert codec.dump(restored) == codec.dump(digest)
@@ -327,10 +335,12 @@ def test_digest_template_parses(settings: Settings) -> None:
     settings.digest_file = REPOSITORY_ROOT / "digest.example.yml"
     config = load_digest(settings)
 
-    assert [c.key for c in config.categories] == ["tech", "good_news"]
+    assert [c.key for c in config.categories] == ["good_news", "tech"]
     assert config.category("tech").prefer[0].search("New from DEWESoft")
     assert config.provider == "ollama" and config.refusal_fallback is False
-    assert (config.build_at, config.build_deadline, config.post_at) == (time(5), time(6, 30), time(8))
+    assert (config.build_at, config.build_deadline) == (time(5), time(6, 30))
+    assert config.post_times == [time(8), time(12)]
+    assert config.quote.post_at == time(12)
     assert config.channel_id == settings.default_channel_id
 
 
@@ -368,9 +378,10 @@ def clock(hour: int, minute: int = 0, day: int = 5, month: int = 11) -> datetime
     return datetime(2026, month, day, hour, minute, tzinfo=ZoneInfo("Europe/Ljubljana"))
 
 
-FRESH = DayState(built=False, posted=False)
-BUILT = DayState(built=True, posted=False)
-DONE = DayState(built=True, posted=True)
+FRESH = DayState(built=False)
+BUILT = DayState(built=True)
+MORNING_DONE = DayState(built=True, posted={time(8)})
+DONE = DayState(built=True, posted={time(8), time(12)})
 
 
 def test_waits_for_build_window_then_builds() -> None:
@@ -384,11 +395,19 @@ def test_missed_build_window_skips_the_day() -> None:
     assert step.action == "wait" and step.seconds == 22.5 * 3600  # to 05:00 tomorrow
 
 
-def test_built_digest_waits_for_post_time_then_posts() -> None:
+def test_built_digest_posts_each_slot_at_its_time() -> None:
     config = make_config()
     assert next_step(config, clock(6), BUILT).seconds == 2 * 3600
-    assert next_step(config, clock(8), BUILT).action == "post"
-    assert next_step(config, clock(13), BUILT).action == "post"  # bot was down at 08:00
+    step = next_step(config, clock(8), BUILT)
+    assert (step.action, step.slot) == ("post", time(8))
+    assert next_step(config, clock(9), MORNING_DONE).seconds == 3 * 3600
+    step = next_step(config, clock(12, 1), MORNING_DONE)
+    assert (step.action, step.slot) == ("post", time(12))
+
+
+def test_late_start_posts_missed_slots_in_order() -> None:
+    step = next_step(make_config(), clock(13), BUILT)  # bot was down at 08:00 and 12:00
+    assert (step.action, step.slot) == ("post", time(8))
 
 
 def test_posted_day_waits_for_tomorrow_across_dst() -> None:
@@ -455,3 +474,18 @@ async def test_build_still_running_at_deadline_is_stopped() -> None:
     # 50 ms before the 06:30 deadline
     await scheduler._run_build(clock(6, 29) + timedelta(seconds=59.95))
     assert finished == []
+
+
+def test_quote_defaults_to_the_last_post_and_posts_cannot_precede_the_deadline(settings: Settings) -> None:
+    settings.sources_file = REPOSITORY_ROOT / "sources.example.yml"
+    settings.digest_file.write_text(
+        "categories:\n"
+        "  - {key: a, brief: b, post_at: '08:00'}\n"
+        "  - {key: c, brief: d, post_at: '12:30'}\n",
+        encoding="utf-8",
+    )
+    assert load_digest(settings).quote.post_at == time(12, 30)
+
+    settings.digest_file.write_text("categories:\n  - {key: a, brief: b, post_at: '06:00'}\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="earliest post_at"):
+        load_digest(settings)

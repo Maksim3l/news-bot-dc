@@ -54,7 +54,7 @@ def digest_text(digest: Digest) -> str:
         lines.append("Nothing cleared the bar.")
     for entry in digest.entries:
         pick = entry.pick
-        lines += [f"[{pick.category.title}] {pick.candidate.title}", f"  {pick.candidate.url}", f"  {pick.reason}"]
+        lines += [f"[{pick.category.post_at:%H:%M} {pick.category.title}] {pick.candidate.title}", f"  {pick.candidate.url}", f"  {pick.reason}"]
         if entry.english:
             lines.append(f"  English: {entry.english.title} ({entry.english.source}) {entry.english.url}")
         lines.append("")
