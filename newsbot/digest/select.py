@@ -26,7 +26,8 @@ Rules:
 - gloomy is true when the chosen article is downbeat, worrying or doom-laden, even mildly. Judge it by
   the subject, not the outcome: good news about a grim subject is still gloomy. Disease, infections, deaths,
   extinction, war, disaster, pollution, crime or poverty getting better is gloomy; so is a headline with
-  "facing extinction", "deaths fall" or "infections drop" in it. Only a story with nothing dark in it is not.
+  "facing extinction", "deaths fall" or "infections drop" in it. A story about a big mainstream corporation
+  (big tech, carmakers, banks, oil) is gloomy too, whatever it reports. Only a story with nothing dark in it is not.
   A category marked ONLY AFTER GLOOMY is shown only on days when another pick is gloomy; always fill it.
 - reason is one plain sentence in English saying why this article. It is kept in the log, not shown to readers.
 - Every pick is shown next to coverage of the same story in the other language: English for a
