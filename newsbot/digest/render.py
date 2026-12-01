@@ -5,10 +5,26 @@ from __future__ import annotations
 import discord
 
 from newsbot.digest.builder import Digest
+from newsbot.digest.pool import Candidate
 
 QUOTE_COLOUR = discord.Colour(0x8a9ba8)
 PICK_COLOURS = (0x2b7fff, 0x2ecc71, 0xe67e22, 0x9b59b6)
 DESCRIPTION_LIMIT = 1000
+BLURB_LIMIT = 300
+
+
+def blurb(candidate: Candidate) -> str:
+    """The text under a pick's headline: the article's own summary from its feed.
+
+    Never the model's sentence, which can describe a different article from the list.
+    Empty when the feed gave no summary or only repeated the headline (Google News does).
+    """
+    text = " ".join(candidate.summary.split())
+    if not text or text.casefold().startswith(candidate.title.casefold()[:60]):
+        return ""
+    if len(text) <= BLURB_LIMIT:
+        return text
+    return text[:BLURB_LIMIT].rsplit(" ", 1)[0].rstrip(".,;:") + "..."
 
 
 def digest_heading(digest: Digest) -> str:
@@ -28,7 +44,7 @@ def build_digest_embeds(digest: Digest) -> list[discord.Embed]:
         embed = discord.Embed(
             title=f"{tag}{pick.candidate.title}"[:256],
             url=pick.candidate.url or None,
-            description=pick.reason[:DESCRIPTION_LIMIT],
+            description=blurb(pick.candidate) or None,
             colour=discord.Colour(PICK_COLOURS[index % len(PICK_COLOURS)]),
         )
         embed.set_author(name=pick.category.title[:256])
@@ -64,7 +80,9 @@ def digest_text(digest: Digest) -> str:
         other = entry.counterpart
         tag = f"[{language_tag(pick.candidate.language)}] " if other else ""
         heading = f"[{pick.category.post_at:%H:%M} {pick.category.title}]"
-        lines += [f"{heading} {tag}{pick.candidate.title}", f"  {pick.candidate.url}", f"  {pick.reason}"]
+        lines += [f"{heading} {tag}{pick.candidate.title}", f"  {pick.candidate.url}"]
+        if blurb(pick.candidate):
+            lines.append(f"  {blurb(pick.candidate)}")
         if other:
             lines.append(f"  [{language_tag(other.language)}] {other.title} ({other.source}) {other.url}")
         lines.append("")

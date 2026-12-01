@@ -25,7 +25,7 @@ Rules:
 - An article marked PREFERRED for a category must win that category if it is genuinely about the subject.
 - gloomy is true when the chosen article is downbeat, worrying or doom-laden in tone, even mildly.
   A category marked ONLY AFTER GLOOMY is shown only on days when another pick is gloomy; fill it anyway.
-- reason is one plain sentence in English saying why this article, for a reader who has not seen it.
+- reason is one plain sentence in English saying why this article. It is kept in the log, not shown to readers.
 - Every pick is shown next to coverage of the same story in the other language: English for a
   non-English pick, {local} for an English pick. other_language_query is a short news search query
   (4 to 8 words) written in that other language that would find it. If one of the listed articles in that

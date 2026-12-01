@@ -133,7 +133,7 @@ def shortlist(book: QuoteBook, keywords: list[str], remembered: list[str], limit
 
 def _prompt(picks: list[Pick], lines: list[Line]) -> str:
     out = ["Today's articles:"]
-    out += [f"- {pick.candidate.title} | {pick.reason}" for pick in picks]
+    out += [f"- {pick.candidate.title} | {pick.candidate.summary[:200]}" for pick in picks]
     out += ["", "Lines:"]
     out += [f"[{index}] {line.character}: {line.text}" for index, line in enumerate(lines)]
     return "\n".join(out)

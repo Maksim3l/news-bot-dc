@@ -280,7 +280,7 @@ def test_shipped_dataset_loads() -> None:
 async def test_build_runs_selection_english_search_and_quote(
     pool: CandidatePool, book: QuoteBook, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    pool.add([item("Slo-Tech", "Nova baterija podvoji domet", 3)], "sl", 48)
+    pool.add([item("Slo-Tech", "Nova baterija podvoji domet", 3, summary="Celica zdrzi tisoc polnjenj.")], "sl", 48)
     pool.add([item("Positive News", "Wolves return to the Alps", 1)], "en", 48)
     candidates = pool.recent(24)
     sl = next(i for i, c in enumerate(candidates) if c.language == "sl")
@@ -332,6 +332,8 @@ async def test_build_runs_selection_english_search_and_quote(
     assert len(embeds) == 3
     assert embeds[0].title.startswith("[slo] ") and embeds[0].fields[0].name == "[eng]"
     assert not embeds[1].title.startswith("[")  # no counterpart, no tag
+    assert embeds[0].description == "Celica zdrzi tisoc polnjenj."  # the feed's summary, not the model's reason
+    assert embeds[1].description is None and "Wolves are back." not in digest_text(digest)
     assert "Wolves return to the Alps" in digest_text(digest)
 
     morning, noon = digest.edition(time(8, 0)), digest.edition(time(12, 0))
