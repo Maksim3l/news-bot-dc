@@ -77,7 +77,10 @@ class DigestBuilder:
         digest = Digest(day=self.today(), considered=len(listed), quote_at=self.config.quote.post_at)
 
         for pick in selection.picks:
-            log.info("digest: %s -> %r (%s)", pick.category.key, pick.candidate.title, pick.reason)
+            log.info(
+                "digest: %s%s -> %r (%s)",
+                pick.category.key, " [gloomy]" if pick.gloomy else "", pick.candidate.title, pick.reason,
+            )
             counterpart = None
             try:
                 counterpart = await find_counterpart(self._model, self._session, pick, self.config)
