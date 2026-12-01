@@ -65,8 +65,6 @@ def build_digest_embeds(digest: Digest) -> list[discord.Embed]:
             description=f"> {line.text}\n\n{line.credit}"[:DESCRIPTION_LIMIT],
             colour=QUOTE_COLOUR,
         )
-        if digest.quote.why:
-            embed.set_footer(text=digest.quote.why[:2048])
         embeds.append(embed)
     return embeds
 
@@ -87,5 +85,5 @@ def digest_text(digest: Digest) -> str:
             lines.append(f"  [{language_tag(other.language)}] {other.title} ({other.source}) {other.url}")
         lines.append("")
     if digest.quote:
-        lines += [f'"{digest.quote.line.text}"', f"  {digest.quote.line.credit}", f"  {digest.quote.why}"]
+        lines += [f'"{digest.quote.line.text}"', f"  {digest.quote.line.credit}"]
     return "\n".join(lines)

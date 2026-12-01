@@ -99,6 +99,8 @@ class DigestBuilder:
                     selection.remembered_quotes,
                     self.config.quote.shortlist,
                 )
+                if digest.quote:
+                    log.info("digest: quote %r (%s)", digest.quote.line.text, digest.quote.why)
             except DigestError as exc:
                 log.warning("digest: quote step failed (%s)", exc)
         return digest
