@@ -44,4 +44,5 @@ def describe_source(source: SourceConfig) -> str:
     if source.filters.exclude:
         filters.append(f"exclude {len(source.filters.exclude)}")
     suffix = f", {', '.join(filters)}" if filters else ""
-    return f"**{source.name}** [{state}] `{source.kind}` every {source.interval}s -> <#{source.channel_id}>{suffix}"
+    target = f"<#{source.channel_id}>" if source.post else "digest"
+    return f"**{source.name}** [{state}] `{source.kind}` every {source.interval}s -> {target}{suffix}"

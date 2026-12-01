@@ -53,6 +53,8 @@ def test_colour_is_stable_per_source_when_unset() -> None:
 
 def test_describe_source_reads_as_one_line() -> None:
     source = SourceConfig(name="Slo-Tech", url="u", channel_id=42, interval=300, enabled=False)
+    assert describe_source(source) == "**Slo-Tech** [off] `rss` every 300s -> digest"
+    source.post = True
     assert describe_source(source) == "**Slo-Tech** [off] `rss` every 300s -> <#42>"
 
 

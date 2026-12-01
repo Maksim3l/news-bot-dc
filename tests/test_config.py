@@ -20,6 +20,22 @@ sources:
     assert source.channel_id == settings.default_channel_id
     assert source.interval == settings.poll_interval
     assert source.enabled is True
+    assert source.post is False
+
+
+def test_post_is_opt_in_per_source_or_in_defaults(settings: Settings) -> None:
+    write_sources(settings, """
+defaults:
+  post: true
+sources:
+  - name: A
+    url: https://a.example/rss
+  - name: B
+    url: https://b.example/rss
+    post: false
+""")
+    first, second = load_sources(settings)
+    assert (first.post, second.post) == (True, False)
 
 
 def test_defaults_block_and_channel_alias(settings: Settings) -> None:

@@ -20,7 +20,7 @@ class Recorder:
 
 @pytest.fixture
 def source() -> SourceConfig:
-    return SourceConfig(name="Slo-Tech", url="https://slo-tech.com/rss", channel_id=1, max_items=5)
+    return SourceConfig(name="Slo-Tech", url="https://slo-tech.com/rss", channel_id=1, max_items=5, post=True)
 
 
 class Site:

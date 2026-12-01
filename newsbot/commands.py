@@ -122,11 +122,15 @@ def setup_commands(bot: "NewsBot") -> None:
             await interaction.followup.send(f"Error: {exc}", ephemeral=True)
             return
 
-        target = channel.mention if channel else f"<#{source.channel_id}>"
         newest = f"\nNewest: {items[0].title}" if items else ""
+        if source.post:
+            target = channel.mention if channel else f"<#{source.channel_id}>"
+            outcome = f"posting to {target}; only items published from now on get posted"
+        else:
+            outcome = "feeding the daily digest only, nothing is posted as it appears"
         await interaction.followup.send(
-            f"Watching **{found.name}** (`{found.url}`) in {target}, every {source.interval}s. "
-            f"{len(items)} item(s) found; only items published from now on get posted.{newest}",
+            f"Watching **{found.name}** (`{found.url}`), every {source.interval}s. "
+            f"{len(items)} item(s) found, {outcome}.{newest}",
             ephemeral=True,
         )
 

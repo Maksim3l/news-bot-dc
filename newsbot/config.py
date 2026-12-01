@@ -73,7 +73,8 @@ class SourceConfig:
     filters: FilterRules = field(default_factory=FilterRules)
     headers: dict[str, str] = field(default_factory=dict)
     language: str = "en"
-    post: bool = True
+    # False: the source only feeds the daily digest. True also posts every new item as it appears.
+    post: bool = False
 
 
 def _env_text(name: str, default: str = "") -> str:
@@ -202,7 +203,7 @@ def build_source(raw: dict[str, Any], defaults: dict[str, Any], aliases: dict[st
         filters=filters,
         headers=dict(merged.get("headers") or {}),
         language=str(merged.get("language") or "en").strip().lower(),
-        post=bool(merged.get("post", True)),
+        post=bool(merged.get("post", False)),
     )
 
 
