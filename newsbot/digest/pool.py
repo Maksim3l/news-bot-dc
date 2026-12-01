@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import functools
 import sqlite3
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -52,16 +54,30 @@ class Candidate:
         return f"{self.title}\n{self.summary}"
 
 
+def _locked(method):
+    """One connection is shared by every source's poll thread; sqlite3 fails if two use it at once."""
+
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+
+    return wrapper
+
+
 class CandidatePool:
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
         self._connection = sqlite3.connect(path, check_same_thread=False)
         self._connection.executescript(SCHEMA)
         self._connection.commit()
 
+    @_locked
     def close(self) -> None:
         self._connection.close()
 
+    @_locked
     def add(self, items: list[Item], language: str, max_age_hours: int) -> int:
         """Stores items not seen before. Old items are skipped so a new feed's archive never competes."""
         now = datetime.now(timezone.utc)
@@ -89,6 +105,7 @@ class CandidatePool:
         self._connection.commit()
         return cursor.rowcount
 
+    @_locked
     def recent(self, window_hours: int) -> list[Candidate]:
         """Unpicked items collected inside the window, newest first."""
         since = (datetime.now(timezone.utc) - timedelta(hours=window_hours)).isoformat()
@@ -112,6 +129,7 @@ class CandidatePool:
             for row in rows
         ]
 
+    @_locked
     def mark_picked(self, fingerprints: list[str], run_date: str) -> None:
         self._connection.executemany(
             "UPDATE candidates SET picked_on = ? WHERE fingerprint = ?",
@@ -119,6 +137,7 @@ class CandidatePool:
         )
         self._connection.commit()
 
+    @_locked
     def save_built(self, run_date: str, payload: str) -> None:
         """Keeps the built digest on disk so a restart before post time does not lose it."""
         self._connection.execute(
@@ -128,12 +147,14 @@ class CandidatePool:
         )
         self._connection.commit()
 
+    @_locked
     def built_payload(self, run_date: str) -> str | None:
         row = self._connection.execute(
             "SELECT payload FROM digest_days WHERE run_date = ? AND built_at IS NOT NULL", (run_date,)
         ).fetchone()
         return row[0] if row else None
 
+    @_locked
     def mark_slot_posted(self, run_date: str, slot: str) -> None:
         self._connection.execute(
             "INSERT OR IGNORE INTO digest_posts (run_date, slot, posted_at) VALUES (?, ?, ?)",
@@ -141,13 +162,16 @@ class CandidatePool:
         )
         self._connection.commit()
 
+    @_locked
     def posted_slots(self, run_date: str) -> set[str]:
         rows = self._connection.execute("SELECT slot FROM digest_posts WHERE run_date = ?", (run_date,)).fetchall()
         return {row[0] for row in rows}
 
+    @_locked
     def count(self) -> int:
         return self._connection.execute("SELECT COUNT(*) FROM candidates").fetchone()[0]
 
+    @_locked
     def prune(self, keep_days: int) -> int:
         """Picked rows are kept so the same story is never picked twice; the rest expire."""
         cutoff = (datetime.now(timezone.utc) - timedelta(days=keep_days)).isoformat()
