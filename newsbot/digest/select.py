@@ -29,6 +29,9 @@ Rules:
   "facing extinction", "deaths fall" or "infections drop" in it. A story about a big mainstream corporation
   (big tech, carmakers, banks, oil) is gloomy too, whatever it reports. Only a story with nothing dark in it is not.
   A category marked ONLY AFTER GLOOMY is shown only on days when another pick is gloomy; always fill it.
+- A gloomy pick must be followed by brighter ones. When any pick is gloomy, do not leave the other categories
+  empty: take the best available article for each, even a modest one, and for good news choose one that is
+  not itself gloomy if the list has any.
 - reason is one plain sentence in English saying why this article. It is kept in the log, not shown to readers.
 - Every pick is shown next to coverage of the same story in the other language: English for a
   non-English pick, {local} for an English pick. other_language_query is a short news search query
