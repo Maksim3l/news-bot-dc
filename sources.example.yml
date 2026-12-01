@@ -70,7 +70,7 @@ sources:
 
   # --- Tech ----------------------------------------------------------------
   - name: Hacker News
-    url: https://hnrss.org/frontpage
+    url: https://news.ycombinator.com/rss
     color: "#ff6600"
     interval: 900
 
@@ -162,8 +162,9 @@ sources:
     interval: 3600
 
   # --- Good news and climate ------------------------------------------------
+  # positive.news refuses automated requests (403), so it is read through a Google News site search.
   - name: Positive News
-    url: https://www.positive.news/feed/
+    url: https://news.google.com/rss/search?q=site:positive.news&hl=en-GB&gl=GB&ceid=GB:en
     interval: 3600
 
   - name: Good News Network
