@@ -2,37 +2,42 @@
 # Template. Copy it to sources.yml (`make setup` does this) and edit the copy;
 # sources.yml is yours and is not tracked by git.
 #
-# Every site the bot watches lives here. Add one, save, then run /reload in
+# Every site the bot reads lives here. Add one, save, then run /reload in
 # Discord (or restart). Nothing else in the project needs to change.
+#
+# Sources are read all day into a pool and nothing is posted as it appears.
+# The only post is the daily digest (digest.yml), which picks from that pool.
 #
 # Minimum entry:
 #   - name: Slo-Tech
-#     url: https://slo-tech.com/rss
+#     url: http://feeds.st.si/ST-novice
 #
 # Full set of keys:
 #   name       required, shown in the embed footer, must be unique
 #   url        required, feed or page URL
 #   type       rss (default) | html | json
-#   channel    channel ID, or a name from the "channels" block below
 #   interval   seconds between polls (default: POLL_INTERVAL from .env)
-#   max_items  most posts per poll, the rest follow next tick (default: 5)
-#   color      embed colour, e.g. "#2b7fff" (default: derived from the name)
 #   enabled    false to pause without deleting
 #   filters    include / exclude lists of case-insensitive regexes
 #   selectors  required for html and json sources, see the bottom of this file
 #   headers    extra HTTP headers, e.g. a cookie or API key
 #   language   en (default) | sl | ...; non-English daily digest picks get an
 #              English article on the same story linked next to them
-#   post       false (default here) only feeds the daily digest (digest.yml);
-#              true also posts every new item to the channel the moment it
-#              appears, which is a lot of messages for a busy feed
+#
+# Only for a source with post: true, which also posts every new item to a
+# channel the moment it appears. With a busy feed that is dozens of messages a
+# day, so leave it off unless a source is quiet and you want all of it:
+#   post       false (default) | true
+#   channel    channel ID, or a name from the "channels" block below
+#   max_items  most posts per poll, the rest follow next tick (default: 5)
+#   color      embed colour, e.g. "#2b7fff" (default: derived from the name)
 #
 # Sites without a feed of their own can be read through a Google News search
 # feed, for example:
 #   https://news.google.com/rss/search?q=site:example.com&hl=sl&gl=SI&ceid=SI:sl
 # ---------------------------------------------------------------------------
 
-# Optional: give channel IDs a name so sources read nicely.
+# Optional: give channel IDs a name, for digest.yml and for post: true sources.
 # Right-click a channel in Discord > Copy Channel ID (needs Developer Mode).
 channels: {}
 #  slovenija: 123456789012345678
@@ -40,13 +45,14 @@ channels: {}
 
 defaults:
   interval: 600
-  max_items: 5
+
+  # Keep this false. true makes every source below post each new item live.
   post: false
 
 sources:
   # --- Slovenija -----------------------------------------------------------
   - name: Slo-Tech
-    url: https://slo-tech.com/rss
+    url: http://feeds.st.si/ST-novice
     language: sl
     color: "#c0392b"
 
@@ -88,7 +94,7 @@ sources:
     url: https://github.blog/feed/
     interval: 3600
 
-  # --- Slovenian business, digest only --------------------------------------
+  # --- Slovenian business ---------------------------------------------------
   - name: Forbes Slovenija
     url: https://forbes.n1info.si/feed/
     language: sl
@@ -110,7 +116,7 @@ sources:
     url: https://news.google.com/rss/search?q=Dewesoft&hl=en-US&gl=US&ceid=US:en
     interval: 3600
 
-  # --- China tech, digest only ---------------------------------------------
+  # --- China tech ------------------------------------------------------------
   - name: TechNode
     url: https://technode.com/feed/
 
@@ -124,21 +130,29 @@ sources:
     url: https://news.google.com/rss/search?q=China+AI+OR+robotics+OR+chips&hl=en-US&gl=US&ceid=US:en
     interval: 3600
 
-  # --- Food and everyday joys, digest only -----------------------------------
+  # --- Food and everyday joys ------------------------------------------------
   - name: Bon Appetit
     url: https://www.bonappetit.com/feed/rss
     interval: 3600
 
-  # --- Finance, digest only ------------------------------------------------
+  # --- Finance -------------------------------------------------------------
+  # Yahoo dropped its own news feed, so it is read through a Google News site search.
   - name: Yahoo Finance
-    url: https://finance.yahoo.com/news/rssindex
+    url: https://news.google.com/rss/search?q=site:finance.yahoo.com&hl=en-US&gl=US&ceid=US:en
+    interval: 3600
 
-  # --- Research and EU policy, digest only ----------------------------------
+  # --- Research and EU policy -----------------------------------------------
   - name: MIT Technology Review
     url: https://www.technologyreview.com/feed/
 
   - name: ScienceDaily Technology
     url: https://www.sciencedaily.com/rss/top/technology.xml
+
+  - name: ScienceDaily Science
+    url: https://www.sciencedaily.com/rss/top/science.xml
+
+  - name: ScienceDaily Health
+    url: https://www.sciencedaily.com/rss/top/health.xml
 
   - name: Euractiv
     url: https://www.euractiv.com/feed/
@@ -147,7 +161,7 @@ sources:
     url: https://www.europarl.europa.eu/rss/doc/press-releases/en.xml
     interval: 3600
 
-  # --- Good news and climate, digest only -----------------------------------
+  # --- Good news and climate ------------------------------------------------
   - name: Positive News
     url: https://www.positive.news/feed/
     interval: 3600
@@ -169,11 +183,11 @@ sources:
     interval: 3600
 
   # --- Filtering example ---------------------------------------------------
-  # Only posts matching "include" get through; anything matching "exclude" is
+  # Only items matching "include" get through; anything matching "exclude" is
   # dropped first. Both are regexes, matched against title + summary.
   #
   # - name: Slo-Tech Novice
-  #   url: https://slo-tech.com/rss
+  #   url: http://feeds.st.si/ST-novice
   #   filters:
   #     include:
   #       - "linux|nvidia|amd"
