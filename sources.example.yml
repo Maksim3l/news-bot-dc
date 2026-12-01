@@ -71,6 +71,9 @@ sources:
   # --- Tech ----------------------------------------------------------------
   - name: Hacker News
     url: https://news.ycombinator.com/rss
+    # Hacker News turns away the bot's default browser-like user agent (HTTP 419).
+    headers:
+      User-Agent: news-bot-dc/1.0
     color: "#ff6600"
     interval: 900
 
