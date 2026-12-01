@@ -182,6 +182,15 @@ sources:
     url: https://news.mongabay.com/feed/
     interval: 3600
 
+  # European good news: nature restoration and the energy transition.
+  - name: Rewilding Europe
+    url: https://rewildingeurope.com/feed/
+    interval: 3600
+
+  - name: Clean Energy Wire
+    url: https://www.cleanenergywire.org/rss.xml
+    interval: 3600
+
   # --- Filtering example ---------------------------------------------------
   # Only items matching "include" get through; anything matching "exclude" is
   # dropped first. Both are regexes, matched against title + summary.
