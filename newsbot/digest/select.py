@@ -23,10 +23,13 @@ Rules:
 - Prefer substance over hype: concrete results, numbers, decisions, launches, published research.
 - Skip ads, sponsored posts, listicles, rumours, opinion pieces and press releases with no news in them.
 - An article marked PREFERRED for a category must win that category if it is genuinely about the subject.
+- gloomy is true when the chosen article is downbeat, worrying or doom-laden in tone, even mildly.
+  A category marked ONLY AFTER GLOOMY is shown only on days when another pick is gloomy; fill it anyway.
 - reason is one plain sentence in English saying why this article, for a reader who has not seen it.
-- For a non-English pick, english_query is a short English news search query (4 to 8 words) that would find
-  English coverage of the same story. If one of the listed English articles already covers the same story,
-  put its number in english_candidate_id, otherwise -1. For English picks use "" and -1.
+- Every pick is shown next to coverage of the same story in the other language: English for a
+  non-English pick, {local} for an English pick. other_language_query is a short news search query
+  (4 to 8 words) written in that other language that would find it. If one of the listed articles in that
+  other language already covers the same story, put its number in other_language_candidate_id, otherwise -1.
 - quote_keywords: 5 to 10 single English words describing the themes and mood of the chosen articles
   (for finding a matching line from the TV show The Office).
 - remembered_quotes: up to 5 lines from The Office (US) that would fit the chosen articles, as close to
@@ -38,8 +41,9 @@ class Pick:
     category: Category
     candidate: Candidate
     reason: str
-    english_query: str = ""
-    english_candidate: Candidate | None = None
+    other_query: str = ""
+    other_candidate: Candidate | None = None
+    gloomy: bool = False
 
 
 @dataclass(slots=True)
@@ -47,6 +51,14 @@ class Selection:
     picks: list[Pick] = field(default_factory=list)
     quote_keywords: list[str] = field(default_factory=list)
     remembered_quotes: list[str] = field(default_factory=list)
+
+
+LANGUAGE_NAMES = {"sl": "Slovenian", "en": "English", "de": "German", "hr": "Croatian", "it": "Italian"}
+
+
+def other_language(language: str, local: str) -> str:
+    """The language a pick's counterpart is looked for in: English, or the local one for English picks."""
+    return local if language == "en" else "en"
 
 
 def preferred_for(candidate: Candidate, categories: list[Category]) -> list[str]:
@@ -68,6 +80,8 @@ def build_prompt(candidates: list[Candidate], config: DigestConfig) -> str:
         line = f"- {category.key} ({category.title}): {category.brief}"
         if category.prefer_note:
             line += f" PRIORITY: {category.prefer_note}"
+        if category.only_after_gloomy:
+            line += " ONLY AFTER GLOOMY."
         lines.append(line)
     if config.quality_bar:
         lines += ["", f"Quality bar: {config.quality_bar}"]
@@ -89,11 +103,12 @@ def selection_schema(config: DigestConfig) -> dict[str, Any]:
         "properties": {
             "category": {"type": "string", "enum": [c.key for c in config.categories]},
             "candidate_id": {"type": "integer"},
+            "gloomy": {"type": "boolean"},
             "reason": {"type": "string"},
-            "english_query": {"type": "string"},
-            "english_candidate_id": {"type": "integer"},
+            "other_language_query": {"type": "string"},
+            "other_language_candidate_id": {"type": "integer"},
         },
-        "required": ["category", "candidate_id", "reason", "english_query", "english_candidate_id"],
+        "required": ["category", "candidate_id", "gloomy", "reason", "other_language_query", "other_language_candidate_id"],
         "additionalProperties": False,
     }
     return {
@@ -131,24 +146,28 @@ def parse_selection(raw: dict[str, Any], candidates: list[Candidate], config: Di
         if forced is not None and forced is not chosen:
             log.info("digest: %s forced to preferred item %r", category.key, forced.title)
             chosen, reason = forced, reason if chosen is None else ""
-            entry = {**entry, "english_candidate_id": NONE, "english_query": ""}
+            entry = {**entry, "other_language_candidate_id": NONE, "other_language_query": "", "gloomy": False}
 
         if chosen is None or chosen.fingerprint in used:
             continue
         used.add(chosen.fingerprint)
 
-        english = _at(candidates, entry.get("english_candidate_id"))
-        if english is not None and (english.language != "en" or english.fingerprint == chosen.fingerprint):
-            english = None
+        wanted = other_language(chosen.language, config.english.local_language)
+        other = _at(candidates, entry.get("other_language_candidate_id"))
+        if other is not None and (other.language != wanted or other.fingerprint == chosen.fingerprint):
+            other = None
         selection.picks.append(
             Pick(
                 category=category,
                 candidate=chosen,
                 reason=reason or (category.prefer_note or "Matches this category's priority list."),
-                english_query=str(entry.get("english_query") or "").strip() or chosen.title,
-                english_candidate=english,
+                other_query=str(entry.get("other_language_query") or "").strip() or chosen.title,
+                other_candidate=other,
+                gloomy=entry.get("gloomy") is True,
             )
         )
+    if not any(pick.gloomy for pick in selection.picks if not pick.category.only_after_gloomy):
+        selection.picks = [pick for pick in selection.picks if not pick.category.only_after_gloomy]
     return selection
 
 
@@ -173,7 +192,8 @@ async def select(model: JsonModel, candidates: list[Candidate], config: DigestCo
     listed = shortlist(candidates, config)
     if not listed:
         return Selection(), listed
-    raw = await model.ask(SYSTEM, build_prompt(listed, config), selection_schema(config))
+    local = LANGUAGE_NAMES.get(config.english.local_language, config.english.local_language)
+    raw = await model.ask(SYSTEM.replace("{local}", local), build_prompt(listed, config), selection_schema(config))
     if not isinstance(raw, dict):
         raise DigestError("selection response was not an object")
     return parse_selection(raw, listed, config), listed

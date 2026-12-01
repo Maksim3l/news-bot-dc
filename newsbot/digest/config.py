@@ -19,6 +19,7 @@ DEFAULT_MODELS = {"ollama": "qwen3.6:35b", "anthropic": "claude-haiku-5-5"}
 FALLBACK_MODELS = {"claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"}
 EFFORT_LEVELS = {"low", "medium", "high", "xhigh", "max"}
 GOOGLE_NEWS_EN = "https://news.google.com/rss/search?q={query}&hl=en-US&gl=US&ceid=US:en"
+GOOGLE_NEWS_SL = "https://news.google.com/rss/search?q={query}&hl=sl&gl=SI&ceid=SI:sl"
 
 
 @dataclass(slots=True)
@@ -29,6 +30,8 @@ class Category:
     post_at: time = time(8, 0)
     prefer: tuple[re.Pattern[str], ...] = ()
     prefer_note: str = ""
+    # Kept only when an earlier pick of the day is downbeat, so the digest ends on something light.
+    only_after_gloomy: bool = False
 
 
 @dataclass(slots=True)
@@ -44,6 +47,9 @@ class QuoteSettings:
 class EnglishSettings:
     enabled: bool = True
     search_url: str = GOOGLE_NEWS_EN
+    # English picks get an article in this language next to them.
+    local_language: str = "sl"
+    local_search_url: str = GOOGLE_NEWS_SL
     results: int = 8
 
 
@@ -136,6 +142,7 @@ def _build_category(raw: dict[str, Any], default_post_at: time) -> Category:
         post_at=_parse_time(raw.get("post_at"), f"category {key} post_at", default_post_at.strftime("%H:%M")),
         prefer=_patterns(raw.get("prefer"), key),
         prefer_note=" ".join(str(raw.get("prefer_note") or "").split()),
+        only_after_gloomy=bool(raw.get("only_after_gloomy", False)),
     )
 
 
@@ -205,6 +212,8 @@ def load_digest(settings: Settings) -> DigestConfig:
         english=EnglishSettings(
             enabled=bool(english_raw.get("enabled", True)),
             search_url=str(english_raw.get("search_url") or GOOGLE_NEWS_EN),
+            local_language=str(english_raw.get("local_language") or "sl").strip().lower(),
+            local_search_url=str(english_raw.get("local_search_url") or GOOGLE_NEWS_SL),
             results=int(english_raw.get("results") or 8),
         ),
         ollama=OllamaSettings(

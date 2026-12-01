@@ -8,7 +8,7 @@ from typing import Any
 
 from newsbot.digest.builder import Digest, DigestEntry
 from newsbot.digest.config import DigestConfig
-from newsbot.digest.english import EnglishLink
+from newsbot.digest.english import Counterpart
 from newsbot.digest.pool import Candidate
 from newsbot.digest.quotes import Line, Quote
 from newsbot.digest.select import Pick
@@ -30,9 +30,12 @@ def dump(digest: Digest) -> str:
                 "summary": candidate.summary,
                 "published": candidate.published.isoformat() if candidate.published else None,
             },
-            "english": (
-                {"title": entry.english.title, "url": entry.english.url, "source": entry.english.source}
-                if entry.english else None
+            "counterpart": (
+                {
+                    "title": entry.counterpart.title, "url": entry.counterpart.url,
+                    "source": entry.counterpart.source, "language": entry.counterpart.language,
+                }
+                if entry.counterpart else None
             ),
         })
     quote = None
@@ -64,8 +67,9 @@ def load(payload: str, config: DigestConfig) -> Digest:
             url=c["url"], summary=c["summary"],
             published=datetime.fromisoformat(c["published"]) if c["published"] else None,
         )
-        english = EnglishLink(**entry["english"]) if entry["english"] else None
-        digest.entries.append(DigestEntry(pick=Pick(category, candidate, entry["reason"]), english=english))
+        stored = entry.get("counterpart") or entry.get("english")  # "english": digests built before both directions
+        counterpart = Counterpart(**stored) if stored else None
+        digest.entries.append(DigestEntry(pick=Pick(category, candidate, entry["reason"]), counterpart=counterpart))
     if raw["quote"]:
         q = raw["quote"]
         line = Line(q["season"], q["episode"], q["episode_name"], q["character"], q["text"])

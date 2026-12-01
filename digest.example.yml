@@ -4,9 +4,11 @@
 #
 # Every source in sources.yml feeds a pool all day; that part uses no model.
 # At build_at the model reads the pool and picks at most one article per
-# category, or none if nothing is good enough. Non-English picks get an English
-# article on the same story linked under them, then a line from The Office.
-# The finished digest is stored and each category is posted at its own time.
+# category, or none if nothing is good enough. Each pick gets an article on the
+# same story in the other language linked under it (English for a Slovenian
+# pick, Slovenian for an English one) when one exists, then a line from The Office.
+# The finished digest is stored and posted once, at post_at. A category can be
+# given its own post_at to go out separately.
 # Apply edits with /reload in Discord, or restart.
 # ---------------------------------------------------------------------------
 
@@ -67,52 +69,85 @@ keep_days: 14
 post_when_empty: false
 
 quality_bar: >
-  Would a curious engineer be glad they read it? Real news with something
-  concrete in it. A slow day with no pick is better than a weak pick.
-  Prefer English articles. Pick a Slovenian article only when the story is
-  about Slovenia or no English source in the list covers it.
+  Would a curious engineer in Slovenia be glad they read it? Real news with
+  something concrete in it, written matter-of-factly. A slow day with no pick
+  is better than a weak pick. The briefs describe a kind of story by example;
+  the examples are not a list of allowed topics. Skip clickbait, and skip the
+  daily big-tech churn: product launches, earnings, stock moves and company
+  drama from Apple, Nvidia, OpenAI, Anthropic, Google, Microsoft, Meta and the
+  like. A big-tech story only qualifies when it is solid reported news and
+  nothing better is available. Between two equally good articles, take the one
+  whose headline is not alarmist or doom-laden. Prefer English articles. Pick
+  a Slovenian article only when the story is about Slovenia or no English
+  source in the list covers it.
 
 # One pick (or none) per category.
 #   key          short id, lowercase
 #   title        heading shown in Discord
-#   post_at      when this category is posted; categories sharing a time go out together
+#   post_at      optional; when this category is posted, if not at the post_at
+#                above. Categories sharing a time go out together
 #   brief        what belongs here, written for the model
 #   prefer       regexes; a matching article always wins this slot
 #   prefer_note  told to the model next to the brief
+#   only_after_gloomy  true shows this slot only on days when another pick is
+#                downbeat, so the digest ends on something light
 categories:
-  - key: good_news
-    title: Good morning
-    post_at: "08:00"
-    brief: >
-      Something that makes the morning better. Happy, light or hopeful:
-      green energy and climate wins, conservation, a hopeful statistic,
-      a delightful food or everyday-life find (the pancakes so good they need
-      no spread kind), a kind or funny human story. Must be positive on its
-      own terms, not a bad story with a silver lining, and not politics.
-
   - key: tech
-    title: Tech after lunch
-    post_at: "12:00"
+    title: Tech and research
     brief: >
-      A concrete way AI is being used (a real deployment or result, not
-      funding rounds or opinion), a notable piece of tech or research, Chinese
-      tech and industry news (AI, EVs, chips, robotics), or a new EU rule
-      affecting technology. Slovenian industry news counts.
+      One of these kinds of story. (1) Technology people will actually use one
+      day getting measurably better, such as solid-state batteries, energy
+      storage or driver assistance. (2) Interesting tech: a real technical
+      achievement with a fun or unusual twist, such as robots doing something
+      nobody expected; Chinese tech and industry (EVs, robotics, chips) counts.
+      (3) A research result in any field of science. (4) A medical advance
+      that could make lives longer or better, including ones that sound like
+      science fiction, such as gene editing against cholesterol or a cancer
+      vaccine. (5) A concrete way AI is being used: a real deployment or
+      result, not funding rounds, launches or opinion. (6) A new EU rule or
+      regulation, but only one with real effect; skip rules watered down by
+      exemptions and carve-outs. Slovenian industry news counts.
     prefer:
       - "dewe ?soft"
     prefer_note: Anything new about Dewesoft (Slovenian test and measurement company) takes this slot.
 
+  - key: good_news
+    title: Good news
+    brief: >
+      Good news: climate, green tech, conservation and nature preservation,
+      or a hopeful statistic showing something measurably getting better.
+      It has to be about a good thing happening: something built, restored,
+      protected, cleaned up or growing, in a named place. Not a bad thing
+      happening less (fewer deaths, less disease, lower crime, a slower
+      decline), and not a bad story with a silver lining. Prefer a specific
+      place, species or project over a global statistic. Not politics.
+
+  - key: cute
+    title: And to finish
+    only_after_gloomy: true
+    brief: >
+      Something small, warm or charming with no stakes at all: a local
+      feel-good story, an animal, a delightful food find (the pancakes so good
+      they need no spread), a quirky record or a nice human moment. Slovenian
+      stories are welcome. Never politics, crime, accidents, health scares or
+      business.
+
 quote:
   enabled: true
   # Posted with this time's message; chosen to fit all of the day's picks.
-  post_at: "12:00"
+  # Empty means with the last category of the day.
+  post_at:
   # Lines from the full US transcript, 6 to 45 words each.
   dataset: assets/office_quotes.csv
   # Lines shown to the model to choose from.
   shortlist: 40
 
+# Each pick is shown in two languages when the same story exists in both.
 english:
   enabled: true
-  # Where English coverage is searched. {query} is filled in by the bot.
+  # Where English coverage of a non-English pick is searched. {query} is filled in by the bot.
   search_url: https://news.google.com/rss/search?q={query}&hl=en-US&gl=US&ceid=US:en
+  # English picks get an article in this language, searched here.
+  local_language: sl
+  local_search_url: https://news.google.com/rss/search?q={query}&hl=sl&gl=SI&ceid=SI:sl
   results: 8

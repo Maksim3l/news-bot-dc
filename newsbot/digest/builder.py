@@ -1,4 +1,4 @@
-"""Runs one digest: pool -> selection -> English links -> quote. Knows nothing about Discord."""
+"""Runs one digest: pool -> selection -> other-language links -> quote. Knows nothing about Discord."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from datetime import date, datetime, time
 import aiohttp
 
 from newsbot.digest.config import DigestConfig
-from newsbot.digest.english import EnglishLink, find_english
+from newsbot.digest.english import Counterpart, find_counterpart
 from newsbot.digest.llm import DigestError, JsonModel
 from newsbot.digest.pool import CandidatePool
 from newsbot.digest.quotes import Quote, QuoteBook, pick_quote
@@ -22,7 +22,7 @@ log = logging.getLogger(__name__)
 @dataclass(slots=True)
 class DigestEntry:
     pick: Pick
-    english: EnglishLink | None = None
+    counterpart: Counterpart | None = None
 
 
 @dataclass(slots=True)
@@ -77,12 +77,12 @@ class DigestBuilder:
         digest = Digest(day=self.today(), considered=len(listed), quote_at=self.config.quote.post_at)
 
         for pick in selection.picks:
-            english = None
+            counterpart = None
             try:
-                english = await find_english(self._model, self._session, pick, self.config)
+                counterpart = await find_counterpart(self._model, self._session, pick, self.config)
             except DigestError as exc:
-                log.warning("digest: English match failed for %r (%s)", pick.candidate.title, exc)
-            digest.entries.append(DigestEntry(pick=pick, english=english))
+                log.warning("digest: other-language match failed for %r (%s)", pick.candidate.title, exc)
+            digest.entries.append(DigestEntry(pick=pick, counterpart=counterpart))
 
         if digest.entries and self.config.quote.enabled:
             try:

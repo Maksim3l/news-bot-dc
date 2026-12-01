@@ -1,4 +1,4 @@
-"""Finds English coverage of a story picked from a non-English source."""
+"""Finds coverage of a picked story in the other language: English for a Slovenian pick, Slovenian for an English one."""
 
 from __future__ import annotations
 
@@ -12,16 +12,16 @@ import aiohttp
 from newsbot.config import SourceConfig
 from newsbot.digest.config import DigestConfig
 from newsbot.digest.llm import JsonModel
-from newsbot.digest.select import Pick
+from newsbot.digest.select import Pick, other_language
 from newsbot.fetchers import get_fetcher
 from newsbot.http import FetchError, download
 from newsbot.models import Item
 
 log = logging.getLogger(__name__)
 
-SYSTEM = """You match news stories across languages. You get one article (often Slovenian) and a numbered
-list of English search results. Return the number of the English result that reports the same specific
-story or event, or -1 if none does. Same topic is not enough: it must be the same news."""
+SYSTEM = """You match news stories across languages. You get one article and a numbered list of search
+results in another language. Return the number of the result that reports the same specific story or
+event, or -1 if none does. Same topic is not enough: it must be the same news."""
 
 SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -32,48 +32,55 @@ SCHEMA: dict[str, Any] = {
 
 
 @dataclass(slots=True)
-class EnglishLink:
+class Counterpart:
     title: str
     url: str
     source: str
+    language: str = "en"
 
 
-async def search_english(session: aiohttp.ClientSession, query: str, config: DigestConfig) -> list[Item]:
-    url = config.english.search_url.format(query=quote_plus(query))
-    search = SourceConfig(name="English search", url=url)
-    body = await download(session, url, label="English search")
-    items = await get_fetcher("rss")(search, body)
+async def search(session: aiohttp.ClientSession, query: str, language: str, config: DigestConfig) -> list[Item]:
+    template = config.english.search_url if language == "en" else config.english.local_search_url
+    url = template.format(query=quote_plus(query))
+    label = f"{language} search"
+    body = await download(session, url, label=label)
+    items = await get_fetcher("rss")(SourceConfig(name=label, url=url), body)
     return items[: config.english.results]
 
 
-def _prompt(pick: Pick, results: list[Item]) -> str:
+def _prompt(pick: Pick, results: list[Item], language: str) -> str:
     story = pick.candidate
-    lines = [f"Article ({story.language}, {story.source}): {story.title} | {story.summary[:400]}", "", "English results:"]
+    lines = [
+        f"Article ({story.language}, {story.source}): {story.title} | {story.summary[:400]}",
+        "",
+        f"Search results ({language}):",
+    ]
     lines += [f"[{index}] {item.title}" for index, item in enumerate(results)]
     return "\n".join(lines)
 
 
-async def find_english(
+async def find_counterpart(
     model: JsonModel, session: aiohttp.ClientSession, pick: Pick, config: DigestConfig
-) -> EnglishLink | None:
-    if pick.candidate.language == "en" or not config.english.enabled:
+) -> Counterpart | None:
+    if not config.english.enabled:
         return None
-    if pick.english_candidate is not None:
-        found = pick.english_candidate
-        return EnglishLink(title=found.title, url=found.url, source=found.source)
+    language = other_language(pick.candidate.language, config.english.local_language)
+    if pick.other_candidate is not None:
+        found = pick.other_candidate
+        return Counterpart(title=found.title, url=found.url, source=found.source, language=found.language)
 
     try:
-        results = await search_english(session, pick.english_query or pick.candidate.title, config)
+        results = await search(session, pick.other_query or pick.candidate.title, language, config)
     except FetchError as exc:
-        log.warning("digest: English search failed for %r (%s)", pick.english_query, exc)
+        log.warning("digest: %s search failed for %r (%s)", language, pick.other_query, exc)
         return None
     if not results:
         return None
 
-    raw = await model.ask(SYSTEM, _prompt(pick, results), SCHEMA)
+    raw = await model.ask(SYSTEM, _prompt(pick, results, language), SCHEMA)
     index = raw.get("match") if isinstance(raw, dict) else None
     if not isinstance(index, int) or not 0 <= index < len(results):
         return None
     match = results[index]
     title, _, publisher = match.title.rpartition(" - ")  # Google News titles end in " - Publisher"
-    return EnglishLink(title=title or match.title, url=match.url, source=publisher or "Google News")
+    return Counterpart(title=title or match.title, url=match.url, source=publisher or "Google News", language=language)

@@ -26,9 +26,14 @@ STOPWORDS = frozenset(
 MATCH_SHARE = 0.8
 MIN_MATCH_WORDS = 3
 
-SYSTEM = """You pick the quote of the day for a news digest: one line from The Office (US) that fits today's
-articles, ideally funny in context. You only choose from the numbered lines given; never write your own.
-Return the number of the best line, and one short sentence (why) connecting it to the news.
+SYSTEM = """You pick the quote of the day for a news digest: one line from The Office (US) that comments on
+today's articles. You only choose from the numbered lines given; never write your own.
+The line must connect to something specific in the articles: the same subject, object, number or situation,
+so that a reader who has just read the headlines gets the joke without explanation. A line that is merely
+famous, or that would fit any day's news equally well, is a bad pick. A line that ties two of the articles
+together is the best pick.
+Return the number of the best line, and one short sentence (why) naming the connection.
+If no line has a specific connection, return -1: no quote is better than a generic one.
 Prefer lines that stand on their own without the scene around them."""
 
 SCHEMA: dict[str, Any] = {

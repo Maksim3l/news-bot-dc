@@ -1,9 +1,10 @@
 # news-bot-dc
 
-A Discord bot that watches websites and posts to your channels in two ways:
+A Discord bot that reads websites all day and posts one digest each morning.
 
-- **Daily digest** (the default): once a day a local model (Ollama) reads everything collected in the last 24 hours and picks at most one article per category, or none when nothing is good enough. By default that is a happy-news pick at 08:00 and a tech/AI/China pick at 12:00, the second one with a line from The Office that fits the day's picks. Slovenian picks get an English article on the same story linked under them.
-- **Live**: a source with `post: true` also posts every new item the moment it appears.
+Every source is polled into a pool and nothing is posted as it appears. Once a day a local model (Ollama) reads everything collected in the last 24 hours and picks at most one article per category (by default "tech and research" and "good news"), or none when nothing is good enough. Each pick gets an article on the same story in the other language linked under it when one exists (`[slo]` and `[eng]`), and the digest ends with a line from The Office that fits the day's picks. By default everything goes out in one post at 08:00; a category can be given its own `post_at`.
+
+A single source can opt into posting every new item live with `post: true`. That is off by default because a busy feed fills a channel with dozens of messages a day.
 
 Feeds, plain HTML pages and JSON endpoints all work. Every setting lives in three local files made from templates: `.env`, `sources.yml` and `digest.yml`.
 
@@ -74,7 +75,7 @@ It fetches every source once, fills the pool and prints the picks, English links
 /watch url: https://www.phoronix.com
 ```
 
-The bot finds the feed behind the page, writes it into `sources.yml` and starts polling. Add `name:` and `channel:` if you want to override them.
+The bot finds the feed behind the page, writes it into `sources.yml` and starts polling it into the digest pool. Add `name:` if you want to override the name.
 
 ### By editing sources.yml
 
@@ -88,21 +89,28 @@ Then run `/reload` in Discord, or restart. Two lines is a complete entry, everyt
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `name` | required | Shown in the embed footer, must be unique |
+| `name` | required | Shown in the digest, must be unique |
 | `url` | required | Feed or page URL |
 | `type` | `rss` | `rss`, `html` or `json` |
-| `channel` | `DISCORD_CHANNEL_ID` | Channel ID, or a name from the `channels` block |
 | `interval` | `POLL_INTERVAL` | Seconds between polls |
-| `max_items` | `MAX_ITEMS_PER_POLL` | Most posts per poll, the rest follow next tick |
-| `color` | derived from the name | Embed colour, for example `"#2b7fff"` |
 | `enabled` | `true` | `false` pauses the source without deleting it |
 | `filters` | none | `include` and `exclude` lists of regexes |
 | `selectors` | none | Required for `html` and `json` |
 | `headers` | none | Extra HTTP headers, for example an API key |
-| `language` | `en` | `sl` for Slovenian sources; non-English digest picks get an English link |
-| `post` | `false` | `true` also posts every new item live, as it appears |
+| `language` | `en` | `sl` for Slovenian sources; a pick is paired with the same story in the other language (English for `sl`, Slovenian for `en`) |
+| `post` | `false` | `true` also posts every new item from this source the moment it appears |
 
-Name your channels once and every source reads cleanly:
+These three only apply to a source with `post: true`:
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `channel` | `DISCORD_CHANNEL_ID` | Channel ID, or a name from the `channels` block |
+| `max_items` | `MAX_ITEMS_PER_POLL` | Most posts per poll, the rest follow next tick |
+| `color` | derived from the name | Embed colour, for example `"#2b7fff"` |
+
+A `defaults:` block at the top of `sources.yml` applies to every source. `post: true` there turns live posting on for all of them at once, which is what floods a channel.
+
+Channel IDs can be named once and used in `digest.yml` and in `post: true` sources:
 
 ```yaml
 channels:
@@ -112,6 +120,7 @@ channels:
 sources:
   - name: Slo-Tech
     url: https://slo-tech.com/rss
+    post: true
     channel: tech
 ```
 
@@ -175,29 +184,29 @@ A Google News search feed works for any site or keyword. The template reads GZS 
   - name: GZS
     url: https://news.google.com/rss/search?q=site:gzs.si&hl=sl&gl=SI&ceid=SI:sl
     language: sl
-    post: false
 ```
 
 ## Daily digest
 
-Collecting uses no model: every fetched item goes into a pool, whether or not it is posted live. The model runs once a day inside a fixed window:
+Collecting uses no model: every fetched item goes into a pool. The model runs once a day inside a fixed window:
 
 | Time (default) | What happens |
 | --- | --- |
-| `build_at` 05:00 | Model loads, reads the pool, picks every category, finds English links and the quote |
+| `build_at` 05:00 | Model loads, reads the pool, picks every category, finds the other-language links and the quote |
 | `build_deadline` 06:30 | Anything still running is stopped; the model is unloaded either way |
-| 08:00 | "Good morning" pick is posted. No model involved |
-| 12:00 | "Tech after lunch" pick and the quote are posted. No model involved |
+| `post_at` 08:00 | Every pick and the quote are posted as one message. No model involved |
 
-Each category has its own `post_at`; categories sharing a time go out as one message, and `quote.post_at` says which message carries the quote. Every post time must be at or after `build_deadline`, so the model never runs during the day.
+A category can set its own `post_at` to go out separately; categories sharing a time go out as one message, and `quote.post_at` says which message carries the quote. Every post time must be at or after `build_deadline`, so the model never runs during the day.
 
 The built digest is stored in `data/`, so a restart between build and post times still posts it, and each post time goes out once. If the bot was off for the whole build window, that day is skipped rather than built during working hours.
 
 The build sends the last `window_hours` of the pool to the model in one request and asks for at most one article per category. Then:
 
 1. A category with `prefer` patterns is filled by a matching article whenever one exists, whatever the model chose. The template makes anything mentioning Dewesoft win the tech slot.
-2. For each non-English pick, an English article from the pool is used if the model found one covering the same story. Otherwise the bot searches Google News in English and the model checks which result is the same story, or none.
-3. The model gives theme words and Office lines it remembers. Remembered lines are checked against the full transcript in `assets/office_quotes.csv`; unverified ones are dropped. The verified lines plus the best keyword matches go back to the model, which chooses one. The posted quote is always the transcript's text, never the model's.
+2. Each pick is paired with the same story in the other language: English for a Slovenian pick, Slovenian for an English one. An article from the pool is used if the model found one covering the same story. Otherwise the bot searches Google News in that language and the model checks which result is the same story, or none. The two are labelled `[slo]` and `[eng]`.
+3. The model gives theme words and Office lines it remembers. Remembered lines are checked against the full transcript in `assets/office_quotes.csv`; unverified ones are dropped. The verified lines plus the best keyword matches go back to the model, which chooses one, or none when no line connects to the day's articles. The posted quote is always the transcript's text, never the model's.
+
+A category with `only_after_gloomy: true` is dropped unless the model marked another pick of the day as downbeat. The template uses it for a "cute" slot that closes the digest on a light story after a gloomy one.
 
 Picked articles are never picked again, and each day posts at most once even across restarts.
 
@@ -235,7 +244,7 @@ Add, remove or reword categories there and run `/reload`. The rest of the file (
 | `/unwatch name` | Manage Server | Stops watching, optionally forgets its history |
 | `/pause name` | Manage Server | Pauses a site, keeps the entry |
 | `/resume name` | Manage Server | Resumes a paused site |
-| `/pollnow [name]` | Manage Server | Polls one site or all of them immediately |
+| `/pollnow [name]` | Manage Server | Reads one site or all of them into the pool immediately |
 | `/reload` | Manage Server | Re-reads `sources.yml` and `digest.yml` from disk |
 | `/digest [post] [rebuild]` | Manage Server | Shows today's stored digest only to you (builds it first if there is none); `post:true` posts it, `rebuild:true` runs the model again |
 
@@ -264,13 +273,15 @@ Everything in `.env` except the first two values has a working default.
 
 ## Behaviour worth knowing
 
+Each source polls on its own timer in its own task. One broken selector or one site returning 503 does not stop the others; failures back off exponentially up to an hour and show up in `/status`.
+
+The rest of this section is about sources with `post: true`.
+
 The first poll of a new site records what already exists and posts nothing, so adding twenty sites does not dump a thousand messages into the channel. Set `ANNOUNCE_BACKLOG=true` if you want the opposite.
 
 Posted items are remembered in SQLite by source and URL, so restarts never repeat a story. Delete `data/seen.sqlite3` to make the bot forget everything, or use `/unwatch name forget:true` for one site.
 
 When a site publishes more than `max_items` between two polls, the oldest are posted first and the rest arrive on the next tick. Nothing is dropped.
-
-Each source polls on its own timer in its own task. One broken selector or one site returning 503 does not stop the others; failures back off exponentially up to an hour and show up in `/status`.
 
 ## Running in the background
 
@@ -323,7 +334,7 @@ newsbot/
     pool.py       every fetched item, stored for the daily pick
     llm.py        the only module calling a model (Ollama or Claude API)
     select.py     one article per category, preferred patterns enforced
-    english.py    English coverage for non-English picks
+    english.py    the same story in the other language, both directions
     quotes.py     Office transcript search and quote verification
     builder.py    runs the steps in order
     codec.py      stores a built digest until post time

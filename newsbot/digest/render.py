@@ -15,21 +15,28 @@ def digest_heading(digest: Digest) -> str:
     return f"**Daily digest, {digest.day.day} {digest.day:%b %Y}**"
 
 
+def language_tag(language: str) -> str:
+    """Short label on an article shown in two languages: sl -> slo, en -> eng."""
+    return {"sl": "slo", "en": "eng"}.get(language, language)
+
+
 def build_digest_embeds(digest: Digest) -> list[discord.Embed]:
     embeds = []
     for index, entry in enumerate(digest.entries):
         pick = entry.pick
+        tag = f"[{language_tag(pick.candidate.language)}] " if entry.counterpart else ""
         embed = discord.Embed(
-            title=pick.candidate.title[:256],
+            title=f"{tag}{pick.candidate.title}"[:256],
             url=pick.candidate.url or None,
             description=pick.reason[:DESCRIPTION_LIMIT],
             colour=discord.Colour(PICK_COLOURS[index % len(PICK_COLOURS)]),
         )
         embed.set_author(name=pick.category.title[:256])
-        if entry.english:
+        other = entry.counterpart
+        if other:
             embed.add_field(
-                name="In English",
-                value=f"[{entry.english.title[:200]}]({entry.english.url}) ({entry.english.source})"[:1024],
+                name=f"[{language_tag(other.language)}]",
+                value=f"[{other.title[:200]}]({other.url}) ({other.source})"[:1024],
                 inline=False,
             )
         embed.set_footer(text=pick.candidate.source)
@@ -54,9 +61,12 @@ def digest_text(digest: Digest) -> str:
         lines.append("Nothing cleared the bar.")
     for entry in digest.entries:
         pick = entry.pick
-        lines += [f"[{pick.category.post_at:%H:%M} {pick.category.title}] {pick.candidate.title}", f"  {pick.candidate.url}", f"  {pick.reason}"]
-        if entry.english:
-            lines.append(f"  English: {entry.english.title} ({entry.english.source}) {entry.english.url}")
+        other = entry.counterpart
+        tag = f"[{language_tag(pick.candidate.language)}] " if other else ""
+        heading = f"[{pick.category.post_at:%H:%M} {pick.category.title}]"
+        lines += [f"{heading} {tag}{pick.candidate.title}", f"  {pick.candidate.url}", f"  {pick.reason}"]
+        if other:
+            lines.append(f"  [{language_tag(other.language)}] {other.title} ({other.source}) {other.url}")
         lines.append("")
     if digest.quote:
         lines += [f'"{digest.quote.line.text}"', f"  {digest.quote.line.credit}", f"  {digest.quote.why}"]

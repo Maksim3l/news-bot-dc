@@ -176,8 +176,8 @@ def test_parse_selection_maps_ids_and_respects_none(pool: CandidatePool) -> None
     battery_en = next(i for i, c in enumerate(candidates) if c.title.startswith("New battery"))
     raw = {
         "picks": [
-            {"category": "tech", "candidate_id": battery_sl, "reason": "Doubles range.", "english_query": "battery range", "english_candidate_id": battery_en},
-            {"category": "good_news", "candidate_id": -1, "reason": "", "english_query": "", "english_candidate_id": -1},
+            {"category": "tech", "candidate_id": battery_sl, "reason": "Doubles range.", "other_language_query": "battery range", "other_language_candidate_id": battery_en},
+            {"category": "good_news", "candidate_id": -1, "reason": "", "other_language_query": "", "other_language_candidate_id": -1},
         ],
         "quote_keywords": ["battery"],
         "remembered_quotes": [],
@@ -186,7 +186,7 @@ def test_parse_selection_maps_ids_and_respects_none(pool: CandidatePool) -> None
 
     assert [p.category.key for p in selection.picks] == ["tech"]
     assert selection.picks[0].candidate.language == "sl"
-    assert selection.picks[0].english_candidate.title == "New battery doubles EV range"
+    assert selection.picks[0].other_candidate.title == "New battery doubles EV range"
 
 
 def test_same_article_cannot_fill_two_slots(pool: CandidatePool) -> None:
@@ -194,8 +194,8 @@ def test_same_article_cannot_fill_two_slots(pool: CandidatePool) -> None:
     candidates = pool.recent(24)
     raw = {
         "picks": [
-            {"category": "tech", "candidate_id": 0, "reason": "a", "english_query": "", "english_candidate_id": -1},
-            {"category": "good_news", "candidate_id": 0, "reason": "b", "english_query": "", "english_candidate_id": -1},
+            {"category": "tech", "candidate_id": 0, "reason": "a", "other_language_query": "", "other_language_candidate_id": -1},
+            {"category": "good_news", "candidate_id": 0, "reason": "b", "other_language_query": "", "other_language_candidate_id": -1},
         ],
         "quote_keywords": [],
         "remembered_quotes": [],
@@ -209,7 +209,7 @@ def test_preferred_item_wins_even_if_the_model_chose_otherwise(pool: CandidatePo
     candidates = pool.recent(24)
     other = next(i for i, c in enumerate(candidates) if c.title.startswith("New battery"))
     raw = {
-        "picks": [{"category": "tech", "candidate_id": other, "reason": "battery", "english_query": "x", "english_candidate_id": -1}],
+        "picks": [{"category": "tech", "candidate_id": other, "reason": "battery", "other_language_query": "x", "other_language_candidate_id": -1}],
         "quote_keywords": [],
         "remembered_quotes": [],
     }
@@ -217,6 +217,26 @@ def test_preferred_item_wins_even_if_the_model_chose_otherwise(pool: CandidatePo
 
     assert pick.candidate.title == "DEWESoft predstavil nov sistem"
     assert pick.reason == "Dewesoft wins"
+
+
+@pytest.mark.parametrize(("gloomy", "expected"), [(True, ["tech", "cute"]), (False, ["tech"])])
+def test_cute_slot_only_follows_a_gloomy_pick(pool: CandidatePool, gloomy: bool, expected: list[str]) -> None:
+    fill(pool)
+    candidates = pool.recent(24)
+    config = make_config(categories=[
+        Category("tech", "Tech", "tech news"),
+        Category("cute", "And to finish", "something sweet", only_after_gloomy=True),
+    ])
+    raw = {
+        "picks": [
+            {"category": "tech", "candidate_id": 1, "gloomy": gloomy, "reason": "a", "other_language_query": "", "other_language_candidate_id": -1},
+            {"category": "cute", "candidate_id": 0, "gloomy": False, "reason": "b", "other_language_query": "", "other_language_candidate_id": -1},
+        ],
+        "quote_keywords": [],
+        "remembered_quotes": [],
+    }
+    assert "ONLY AFTER GLOOMY" in build_prompt(candidates, config)
+    assert [p.category.key for p in parse_selection(raw, candidates, config).picks] == expected
 
 
 def test_shortlist_keeps_preferred_items_past_the_cap(pool: CandidatePool) -> None:
@@ -280,13 +300,14 @@ async def test_build_runs_selection_english_search_and_quote(
     model = FakeModel(
         {
             "picks": [
-                {"category": "tech", "candidate_id": sl, "reason": "Range doubles.", "english_query": "Slovenian battery range", "english_candidate_id": -1},
-                {"category": "good_news", "candidate_id": en, "reason": "Wolves are back.", "english_query": "", "english_candidate_id": -1},
+                {"category": "tech", "candidate_id": sl, "reason": "Range doubles.", "other_language_query": "Slovenian battery range", "other_language_candidate_id": -1},
+                {"category": "good_news", "candidate_id": en, "reason": "Wolves are back.", "other_language_query": "volkovi Alpe", "other_language_candidate_id": -1},
             ],
             "quote_keywords": ["battery"],
             "remembered_quotes": ["Identity theft is not a joke, Jim!"],
         },
         {"match": 1},
+        {"match": -1},
         {"line": 0, "why": "Because."},
     )
     builder = DigestBuilder(make_config(), pool, model, session=None)
@@ -302,11 +323,15 @@ async def test_build_runs_selection_english_search_and_quote(
 
     assert [e.pick.category.key for e in digest.entries] == ["tech", "good_news"]
     assert "Slovenian+battery+range" in searched[0]
-    assert digest.entries[0].english.url == "https://electrek.example/b"
-    assert digest.entries[0].english.source == "Electrek"
-    assert digest.entries[1].english is None  # English pick needs no counterpart
+    assert digest.entries[0].counterpart.url == "https://electrek.example/b"
+    assert digest.entries[0].counterpart.source == "Electrek"
+    assert "volkovi+Alpe" in searched[1] and "hl=sl" in searched[1]  # English pick is searched in Slovenian
+    assert digest.entries[1].counterpart is None  # no Slovenian article on the same story
     assert digest.quote.line.character == "Dwight"  # verified remembered line comes first
-    assert len(build_digest_embeds(digest)) == 3
+    embeds = build_digest_embeds(digest)
+    assert len(embeds) == 3
+    assert embeds[0].title.startswith("[slo] ") and embeds[0].fields[0].name == "[eng]"
+    assert not embeds[1].title.startswith("[")  # no counterpart, no tag
     assert "Wolves return to the Alps" in digest_text(digest)
 
     morning, noon = digest.edition(time(8, 0)), digest.edition(time(12, 0))
@@ -335,12 +360,13 @@ def test_digest_template_parses(settings: Settings) -> None:
     settings.digest_file = REPOSITORY_ROOT / "digest.example.yml"
     config = load_digest(settings)
 
-    assert [c.key for c in config.categories] == ["good_news", "tech"]
+    assert [c.key for c in config.categories] == ["tech", "good_news", "cute"]
+    assert [c.only_after_gloomy for c in config.categories] == [False, False, True]
+    assert config.post_times == [time(8)]  # one post a day
     assert config.category("tech").prefer[0].search("New from DEWESoft")
     assert config.provider == "ollama" and config.refusal_fallback is False
     assert (config.build_at, config.build_deadline) == (time(5), time(6, 30))
-    assert config.post_times == [time(8), time(12)]
-    assert config.quote.post_at == time(12)
+    assert config.quote.post_at == time(8)
     assert config.channel_id == settings.default_channel_id
 
 
