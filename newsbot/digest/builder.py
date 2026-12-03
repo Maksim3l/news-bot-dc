@@ -12,6 +12,7 @@ import aiohttp
 from newsbot.digest.config import DigestConfig
 from newsbot.digest.english import Counterpart, find_counterpart
 from newsbot.digest.llm import DigestError, JsonModel
+from newsbot.digest.mood import mark_gloomy, settle
 from newsbot.digest.pool import CandidatePool
 from newsbot.digest.quotes import Quote, QuoteBook, pick_quote
 from newsbot.digest.select import Pick, select
@@ -75,6 +76,9 @@ class DigestBuilder:
         candidates = await asyncio.to_thread(self._pool.recent, self.config.window_hours)
         selection, listed = await select(self._model, candidates, self.config)
         digest = Digest(day=self.today(), considered=len(listed), quote_at=self.config.quote.post_at)
+
+        await mark_gloomy(self._model, selection.picks, self.config.gloomy_words)
+        selection.picks = settle(selection.picks)
 
         for pick in selection.picks:
             log.info(

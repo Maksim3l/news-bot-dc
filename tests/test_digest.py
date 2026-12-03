@@ -17,6 +17,7 @@ from newsbot.digest.pool import CandidatePool
 from newsbot.digest.quotes import Line, QuoteBook
 from newsbot.digest.render import build_digest_embeds, digest_text
 from newsbot.digest.scheduler import DayState, next_step
+from newsbot.digest.mood import mark_gloomy, settle
 from newsbot.digest.select import build_prompt, parse_selection, shortlist
 from newsbot.models import Item
 
@@ -236,7 +237,47 @@ def test_cute_slot_only_follows_a_gloomy_pick(pool: CandidatePool, gloomy: bool,
         "remembered_quotes": [],
     }
     assert "ONLY AFTER GLOOMY" in build_prompt(candidates, config)
-    assert [p.category.key for p in parse_selection(raw, candidates, config).picks] == expected
+    assert [p.category.key for p in settle(parse_selection(raw, candidates, config).picks)] == expected
+
+
+def cute_selection(pool: CandidatePool, title: str) -> list[Any]:
+    pool.add([item("Mongabay", title, 1), item("Local", "Village bakes a giant pancake", 2)], "en", 48)
+    candidates = pool.recent(24)
+    config = make_config(categories=[
+        Category("good_news", "Good news", "good news"),
+        Category("cute", "And to finish", "something sweet", only_after_gloomy=True),
+    ])
+    raw = {
+        "picks": [
+            {"category": "good_news", "candidate_id": 0, "gloomy": False, "reason": "a", "other_language_query": "", "other_language_candidate_id": -1},
+            {"category": "cute", "candidate_id": 1, "gloomy": False, "reason": "b", "other_language_query": "", "other_language_candidate_id": -1},
+        ],
+        "quote_keywords": [],
+        "remembered_quotes": [],
+    }
+    return parse_selection(raw, candidates, config).picks
+
+
+WORDS = (re.compile(r"\bdespite\b|\bconcerns?\b", re.I),)
+
+
+async def test_headline_word_makes_a_pick_gloomy_without_asking_the_model(pool: CandidatePool) -> None:
+    picks = cute_selection(pool, "Krill fishery receives certification despite concerns")
+    model = FakeModel()
+    await mark_gloomy(model, picks, WORDS)
+
+    assert model.prompts == []
+    assert [p.category.key for p in settle(picks)] == ["good_news", "cute"]
+
+
+@pytest.mark.parametrize(("mood", "expected"), [("mixed", ["good_news", "cute"]), ("bright", ["good_news"])])
+async def test_model_mood_decides_when_no_word_matches(pool: CandidatePool, mood: str, expected: list[str]) -> None:
+    picks = cute_selection(pool, "Measles cases halve in a decade")
+    model = FakeModel({"moods": [{"article": 0, "mood": mood}]})
+    await mark_gloomy(model, picks, WORDS)
+
+    assert "Measles cases halve" in model.prompts[0] and "pancake" not in model.prompts[0]
+    assert [p.category.key for p in settle(picks)] == expected
 
 
 def test_shortlist_keeps_preferred_items_past_the_cap(pool: CandidatePool) -> None:
@@ -348,6 +389,34 @@ async def test_build_runs_selection_english_search_and_quote(
     assert codec.dump(restored) == codec.dump(digest)
 
 
+async def test_listed_counterpart_is_checked_before_it_is_linked(
+    pool: CandidatePool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pool.add([item("TechNode", "BYD secures permit for Level 3 driving tests", 1)], "en", 48)
+    pool.add([item("24ur", "Doncic s trojnim dvojckom", 2)], "sl", 48)
+    candidates = pool.recent(24)
+    en = next(i for i, c in enumerate(candidates) if c.language == "en")
+    sl = next(i for i, c in enumerate(candidates) if c.language == "sl")
+    raw = {
+        "picks": [{"category": "tech", "candidate_id": en, "gloomy": False, "reason": "a", "other_language_query": "BYD dovoljenje", "other_language_candidate_id": sl}],
+        "quote_keywords": [],
+        "remembered_quotes": [],
+    }
+    config = make_config()
+    pick = parse_selection(raw, candidates, config).picks[0]
+    assert pick.other_candidate is not None
+
+    async def no_results(session, url, headers=None, label=None) -> bytes:
+        return b"""<?xml version="1.0"?><rss version="2.0"><channel></channel></rss>"""
+
+    monkeypatch.setattr(english_module, "download", no_results)
+    wrong = await english_module.find_counterpart(FakeModel({"match": -1}), None, pick, config)
+    right = await english_module.find_counterpart(FakeModel({"match": 0}), None, pick, config)
+
+    assert wrong is None
+    assert right is not None and right.title == "Doncic s trojnim dvojckom"
+
+
 async def test_empty_pool_makes_no_model_call(pool: CandidatePool) -> None:
     model = FakeModel()
     digest = await DigestBuilder(make_config(), pool, model, session=None).build()
@@ -364,6 +433,9 @@ def test_digest_template_parses(settings: Settings) -> None:
 
     assert [c.key for c in config.categories] == ["tech", "good_news", "cute"]
     assert [c.only_after_gloomy for c in config.categories] == [False, False, True]
+    assert any(word.search("certification despite concerns") for word in config.gloomy_words)
+    assert any(word.search("Huawei 5G wins award") for word in config.gloomy_words)
+    assert not any(word.search("Beavers return to a restored Slovenian wetland") for word in config.gloomy_words)
     assert config.post_times == [time(8)]  # one post a day
     assert config.category("tech").prefer[0].search("New from DEWESoft")
     assert config.provider == "ollama" and config.refusal_fallback is False

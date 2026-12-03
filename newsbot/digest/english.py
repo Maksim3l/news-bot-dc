@@ -59,6 +59,15 @@ def _prompt(pick: Pick, results: list[Item], language: str) -> str:
     return "\n".join(lines)
 
 
+async def _match(model: JsonModel, pick: Pick, results: list[Item], language: str) -> int | None:
+    """Index of the result that reports the pick's story, or None."""
+    raw = await model.ask(SYSTEM, _prompt(pick, results, language), SCHEMA)
+    index = raw.get("match") if isinstance(raw, dict) else None
+    if not isinstance(index, int) or not 0 <= index < len(results):
+        return None
+    return index
+
+
 async def find_counterpart(
     model: JsonModel, session: aiohttp.ClientSession, pick: Pick, config: DigestConfig
 ) -> Counterpart | None:
@@ -66,8 +75,12 @@ async def find_counterpart(
         return None
     language = other_language(pick.candidate.language, config.english.local_language)
     if pick.other_candidate is not None:
+        # The selection call names this article in passing and is sometimes wrong, so it is checked.
         found = pick.other_candidate
-        return Counterpart(title=found.title, url=found.url, source=found.source, language=found.language)
+        listed = Item(source=found.source, title=found.title, url=found.url, summary=found.summary)
+        if await _match(model, pick, [listed], language) == 0:
+            return Counterpart(title=found.title, url=found.url, source=found.source, language=found.language)
+        log.info("digest: %r is not the same story as %r, searching instead", found.title, pick.candidate.title)
 
     try:
         results = await search(session, pick.other_query or pick.candidate.title, language, config)
@@ -77,9 +90,8 @@ async def find_counterpart(
     if not results:
         return None
 
-    raw = await model.ask(SYSTEM, _prompt(pick, results, language), SCHEMA)
-    index = raw.get("match") if isinstance(raw, dict) else None
-    if not isinstance(index, int) or not 0 <= index < len(results):
+    index = await _match(model, pick, results, language)
+    if index is None:
         return None
     match = results[index]
     title, _, publisher = match.title.rpartition(" - ")  # Google News titles end in " - Publisher"

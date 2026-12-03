@@ -29,6 +29,10 @@ Rules:
   "facing extinction", "deaths fall" or "infections drop" in it. A story about a big mainstream corporation
   (big tech, carmakers, banks, oil) is gloomy too, whatever it reports. Only a story with nothing dark in it is not.
   A category marked ONLY AFTER GLOOMY is shown only on days when another pick is gloomy; always fill it.
+- Good news must be good without a catch. Never pick for it a headline that carries an objection or a
+  warning: "despite concerns", "critics say", "controversial", "but", "amid fears". A certification,
+  deal or approval that conservation groups oppose is not good news. Pass over it and take the next best
+  article that is plainly good: something planted, restored, protected, recovered or growing.
 - A gloomy pick must be followed by brighter ones. When any pick is gloomy, do not leave the other categories
   empty: take the best available article for each, even a modest one, and for good news choose one that is
   not itself gloomy if the list has any.
@@ -173,8 +177,6 @@ def parse_selection(raw: dict[str, Any], candidates: list[Candidate], config: Di
                 gloomy=entry.get("gloomy") is True,
             )
         )
-    if not any(pick.gloomy for pick in selection.picks if not pick.category.only_after_gloomy):
-        selection.picks = [pick for pick in selection.picks if not pick.category.only_after_gloomy]
     return selection
 
 

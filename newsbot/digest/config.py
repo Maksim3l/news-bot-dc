@@ -20,6 +20,15 @@ FALLBACK_MODELS = {"claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "clau
 EFFORT_LEVELS = {"low", "medium", "high", "xhigh", "max"}
 GOOGLE_NEWS_EN = "https://news.google.com/rss/search?q={query}&hl=en-US&gl=US&ceid=US:en"
 GOOGLE_NEWS_SL = "https://news.google.com/rss/search?q={query}&hl=sl&gl=SI&ceid=SI:sl"
+# Used when digest.yml has no gloomy_words. A headline matching any of them makes its pick gloomy.
+DEFAULT_GLOOMY_WORDS = (
+    r"\bdespite\b|\bconcerns?\b|\bcritic|\bcontrovers|\bfears?\b|\bwarn|\bthreat|\bcrisis\b|\bbacklash\b",
+    r"\bdeaths?\b|\bdead\b|\bdies?\b|\bdying\b|\bkill|\bextinct|\bendangered\b",
+    r"\bdisease|\binfection|\bcancer\b|\bvirus|\boutbreak|\bepidemic|\bpandemic",
+    r"\bwar\b|\battack|\bdisaster|\bpollut|\bcrime|\bpoverty\b|\blawsuit|\bsanction|\blayoffs?\b",
+    r"\bkljub\b|\bsmrt|\bumrl|\bvojn|\bkriz|\bbolez|\bnesre",
+    r"\b(apple|nvidia|openai|anthropic|google|alphabet|microsoft|meta|amazon|tesla|huawei|samsung|intel)\b",
+)
 
 
 @dataclass(slots=True)
@@ -84,6 +93,8 @@ class DigestConfig:
     post_when_empty: bool
     quality_bar: str
     categories: list[Category] = field(default_factory=list)
+    # Headline patterns that mark a pick as gloomy without asking the model.
+    gloomy_words: tuple[re.Pattern[str], ...] = ()
     quote: QuoteSettings = field(default_factory=QuoteSettings)
     english: EnglishSettings = field(default_factory=EnglishSettings)
     ollama: OllamaSettings = field(default_factory=OllamaSettings)
@@ -115,6 +126,17 @@ def _parse_zone(value: Any) -> ZoneInfo:
         return ZoneInfo(name)
     except ZoneInfoNotFoundError as exc:
         raise ConfigError(f"digest timezone {name!r} is not an IANA zone like Europe/Ljubljana") from exc
+
+
+def _gloomy_words(values: Any) -> tuple[re.Pattern[str], ...]:
+    if values is None:
+        values = DEFAULT_GLOOMY_WORDS
+    if isinstance(values, str):
+        values = [values]
+    try:
+        return tuple(re.compile(str(raw), re.IGNORECASE) for raw in values)
+    except re.error as exc:
+        raise ConfigError(f"digest gloomy_words: invalid regex ({exc})") from exc
 
 
 def _patterns(values: Any, key: str) -> tuple[re.Pattern[str], ...]:
@@ -203,6 +225,7 @@ def load_digest(settings: Settings) -> DigestConfig:
         post_when_empty=bool(document.get("post_when_empty", False)),
         quality_bar=" ".join(str(document.get("quality_bar") or "").split()),
         categories=categories,
+        gloomy_words=_gloomy_words(document.get("gloomy_words")),
         quote=QuoteSettings(
             enabled=bool(quote_raw.get("enabled", True)),
             dataset=Path(str(quote_raw.get("dataset") or "assets/office_quotes.csv")),

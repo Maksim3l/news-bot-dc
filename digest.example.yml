@@ -81,6 +81,19 @@ quality_bar: >
   a Slovenian article only when the story is about Slovenia or no English
   source in the list covers it.
 
+# A pick whose headline matches any of these regexes counts as gloomy, so the
+# only_after_gloomy slot below is shown that day. The model is also asked, but
+# it misses some; add a word or a company name here when it does.
+gloomy_words:
+  - "\\bdespite\\b|\\bconcerns?\\b|\\bcritic|\\bcontrovers|\\bfears?\\b|\\bwarn|\\bthreat|\\bcrisis\\b|\\bbacklash\\b"
+  - "\\bdeaths?\\b|\\bdead\\b|\\bdies?\\b|\\bdying\\b|\\bkill|\\bextinct|\\bendangered\\b"
+  - "\\bdisease|\\binfection|\\bcancer\\b|\\bvirus|\\boutbreak|\\bepidemic|\\bpandemic"
+  - "\\bwar\\b|\\battack|\\bdisaster|\\bpollut|\\bcrime|\\bpoverty\\b|\\blawsuit|\\bsanction|\\blayoffs?\\b"
+  # Slovenian
+  - "\\bkljub\\b|\\bsmrt|\\bumrl|\\bvojn|\\bkriz|\\bbolez|\\bnesre"
+  # Big mainstream companies
+  - "\\b(apple|nvidia|openai|anthropic|google|alphabet|microsoft|meta|amazon|tesla|huawei|samsung|intel)\\b"
+
 # One pick (or none) per category.
 #   key          short id, lowercase
 #   title        heading shown in Discord
@@ -120,7 +133,10 @@ categories:
       cleaned up or growing, in a named place. A bad thing happening less
       (fewer deaths, less disease, a species pulled back from extinction) is
       allowed when nothing brighter is available, and counts as gloomy. Never
-      a bad story with a silver lining. Prefer a specific place, species or
+      a bad story with a silver lining, and never a contested one: skip any
+      headline with an objection or warning in it ("despite concerns",
+      "critics say", "controversial"), such as a certification or deal that
+      conservation groups oppose. Prefer a specific place, species or
       project over a global statistic. It must be about life on Earth getting
       better; a science finding with no such effect belongs in tech. Not
       politics. Europe comes first: when a good European story is in the list

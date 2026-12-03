@@ -206,7 +206,7 @@ The build sends the last `window_hours` of the pool to the model in one request 
 2. Each pick is paired with the same story in the other language: English for a Slovenian pick, Slovenian for an English one. An article from the pool is used if the model found one covering the same story. Otherwise the bot searches Google News in that language and the model checks which result is the same story, or none. The two are labelled `[slo]` and `[eng]`.
 3. The model gives theme words and Office lines it remembers. Remembered lines are checked against the full transcript in `assets/office_quotes.csv`; unverified ones are dropped. The verified lines plus the best keyword matches go back to the model, which chooses one, or none when no line connects to the day's articles. The posted quote is always the transcript's text, never the model's.
 
-A category with `only_after_gloomy: true` is dropped unless the model marked another pick of the day as downbeat. The template uses it for a "cute" slot that closes the digest on a light story after a gloomy one.
+A category with `only_after_gloomy: true` is dropped unless another pick of the day is downbeat. A pick is downbeat when its headline matches one of the `gloomy_words` regexes in `digest.yml`, or when the model, asked separately about the picks, calls it mixed or gloomy. The template uses it for a "cute" slot that closes the digest on a light story after a gloomy one.
 
 Picked articles are never picked again, and each day posts at most once even across restarts.
 
